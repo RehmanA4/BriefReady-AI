@@ -21,3 +21,19 @@ test("health endpoint responds", async ({ request }) => {
   expect(body.environment).toBe("development");
   expect(new Date(body.timestamp).toISOString()).toBe(body.timestamp);
 });
+
+test("extraction fails safely without credentials", async ({ request }) => {
+  const response = await request.post("/api/extract", { data: { sourceText: "Build a customer portal." } });
+  expect(response.status()).toBe(503);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+  expect(await response.json()).toMatchObject({ code: "missing_configuration", retryable: false });
+});
+
+test("extraction rejects malformed JSON before invoking AI", async ({ request }) => {
+  const response = await request.post("/api/extract", {
+    data: Buffer.from("{"),
+    headers: { "Content-Type": "application/json" },
+  });
+  expect(response.status()).toBe(400);
+  expect(await response.json()).toEqual({ error: "Invalid JSON request body" });
+});

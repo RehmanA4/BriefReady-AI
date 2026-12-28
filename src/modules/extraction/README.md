@@ -1,3 +1,3 @@
 # Hybrid extraction
 
-This module will own browser-side deterministic candidates and server-side semantic candidates. Provider credentials belong on the server. Phase 0 reserves the module boundary.
+Phase 1 implements server-side semantic candidates using a versioned system prompt and a shared extraction contract. The API validates output shape and checks quotation text against the original request. Browser-side deterministic extraction and reconciliation remain future work.

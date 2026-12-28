@@ -22,7 +22,9 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 BriefReady AI is an evidence-grounded requirements engineering platform for HackTheFuture 2026 Round 2. The platform converts incomplete client requests into editable project briefs, separating confirmed requirements, unclear wording, and missing decisions.
 
-**Phase 0 (current):** Establish a clean, production-oriented, modular application foundation. Do NOT implement the full product. Do NOT implement Round 3 flagship improvements.
+**Phase 0:** Establish a clean, production-oriented, modular application foundation. (Complete)
+**Phase 1 (current):** Semantic AI extraction layer — provider abstraction, extraction API, validation.
+Do NOT implement Round 3 flagship improvements.
 
 **Team:** the AI MAN
 **Participant:** Mohammad Abdul Rehman
@@ -34,7 +36,7 @@ BriefReady AI is an evidence-grounded requirements engineering platform for Hack
 
 The codebase is organised into clearly separated modules under `src/modules/`:
 
-1. `extraction/` — Hybrid extraction (browser + server)
+1. `extraction/` — Hybrid extraction (browser + server), semantic AI extraction (Phase 1)
 2. `validation/` — Validation and reconciliation
 3. `intelligence/` — Requirement intelligence
 4. `review/` — Human review and resolution
@@ -43,8 +45,8 @@ The codebase is organised into clearly separated modules under `src/modules/`:
 ### Browser-only vs Server-only
 
 - **Browser-only:** Dexie/IndexedDB (`src/lib/db.ts`), UI components (`src/components/`), Zustand stores.
-- **Server-only:** Environment config (`src/server/env.ts`), API routes (`src/app/api/`).
-- **Isomorphic (shared):** Domain types (`src/domains/types.ts`), Zod schemas (`src/domains/schemas.ts`), UTF-16 offset helpers (`src/domains/offsets.ts`).
+- **Server-only:** Environment config (`src/server/env.ts`), AI provider abstraction (`src/server/ai/`), API routes (`src/app/api/`).
+- **Isomorphic (shared):** Domain types (`src/domains/types.ts`), Zod schemas (`src/domains/schemas.ts`), UTF-16 offset helpers (`src/domains/offsets.ts`), semantic extraction schema (`src/domains/extraction.ts`).
 
 Never import server-only modules from browser-only code, and never expose AI API keys to the browser.
 
@@ -53,6 +55,7 @@ Never import server-only modules from browser-only code, and never expose AI API
 - `src/domains/types.ts` — TypeScript interfaces (Project, SourceDocument, Requirement, EvidenceSpan, Conflict, Clarification, ReadinessReport, BriefVersion, AuditEvent).
 - `src/domains/schemas.ts` — Zod validation schemas for all domain types.
 - `src/domains/offsets.ts` — UTF-16 character-offset conventions compatible with JavaScript string indexing.
+- `src/domains/extraction.ts` — Zod schema for AI-generated extraction candidates.
 
 ### Independent Classifications
 
@@ -100,3 +103,4 @@ Before marking any task complete:
 | `npm run typecheck` | TypeScript `tsc --noEmit` |
 | `npm run test` | Vitest unit tests |
 | `npm run test:e2e` | Playwright e2e tests |
+| `npm run ai:smoke` | AI provider smoke test |

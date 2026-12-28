@@ -123,3 +123,74 @@ The installed Next.js lint configuration depends on `eslint-plugin-import@2.32.0
 The homepage already used a system font stack. Removing the unused Geist imports eliminates a build-time Google Fonts fetch. Tailwind v4 theme variables expose the existing semantic colors as utilities.
 
 Chrono-node, Zustand, and Lucide remain available choices for the proposed workflow. Phase 0 has no runtime callers for them. Playwright is installed through `@playwright/test`, and the pure domain suite needs neither jsdom nor the optional Vitest UI.
+
+### 15. AI provider abstraction without framework dependencies (Phase 1)
+
+**Decision:** Implement the AI provider abstraction using native `fetch` rather than installing AI SDK packages (e.g., `@google/generative-ai`, `openai`).
+
+**Rationale:** Avoids unnecessary dependencies and premature abstraction. Each provider has a different SDK with different versioning and breaking changes. Native `fetch` gives full control over request shaping, error handling, and structured output configuration.
+
+**Providers supported:**
+- Google Gemini via the native Generative Language API (`generativelanguage.googleapis.com`)
+- OpenAI-compatible endpoints (NVIDIA NIM, Groq, etc.) via chat completions
+- Deterministic mock provider for automated testing only
+
+**Deviation:** None from the submitted proposal.
+
+### 16. Structured output via provider-native mechanisms (Phase 1)
+
+**Decision:** Use provider-specific structured output where supported:
+- Gemini uses `responseMimeType` and `responseJsonSchema` in `generationConfig`.
+- OpenAI-compatible: `response_format: { type: "json_object" }`
+
+**Rationale:** Provider-native structured output is more reliable than post-processing unstructured text. All provider responses are additionally validated with Zod as defense in depth.
+
+**Deviation:** None from the submitted proposal.
+
+### 17. Mock provider disabled in production (Phase 1)
+
+**Decision:** The registry requires explicit provider configuration. The mock is restricted to explicit development and test use and returns an empty fixture response marked as mock data.
+
+**Rationale:** Prevents production from silently returning fake analysis when a live provider fails. The registry returns "unavailable" if no live provider is configured, rather than falling back to mock.
+
+**Deviation:** None from the submitted proposal.
+
+### 18. Extraction candidates are not confirmed requirements (Phase 1)
+
+**Decision:** The `POST /api/extract` endpoint returns semantic extraction candidates and missing decisions. These are explicitly NOT labeled as confirmed requirements. The `RequirementClassification` (`confirmed`/`unclear`/`missing`) is not assigned by the extraction layer.
+
+**Rationale:** Per engineering constraints, never present unsupported assumptions as confirmed requirements. Confirmation, classification, and evidence verification belong to later phases (validation, intelligence, review).
+
+**Deviation:** None from the submitted proposal.
+
+### 19. No model-calculated character offsets (Phase 1)
+
+**Decision:** The extraction prompt explicitly instructs the model NOT to calculate character offsets. Offsets are computed programmatically during evidence verification using `src/domains/offsets.ts`.
+
+**Rationale:** LLMs are unreliable at character-level offset calculation. JavaScript string indexing (UTF-16 code units) is deterministic and handled by the platform, not the model.
+
+**Deviation:** None from the submitted proposal.
+
+### 20. Zod v4 for extraction response validation (Phase 1)
+
+**Decision:** All provider responses are validated using `ExtractionResponseSchema` in `src/domains/extraction.ts` before being returned to the client.
+
+**Rationale:** Defense in depth — providers may return malformed JSON, missing fields, or invalid enum values. Zod validation ensures only well-formed extraction candidates reach the client.
+
+**Deviation:** None from the submitted proposal.
+
+### 21. Independent Phase 1 review
+
+The Gemini adapter reads generated text from completed response parts, and the chat adapter accepts completed messages from the standard choices envelope. Both validate the generated JSON using the shared contract. Gemini credentials use the provider's API key header. The adapters reject redirects and discard upstream error text. [Gemini Generate Content reference](https://ai.google.dev/api/generate-content) [Gemini structured output guide](https://ai.google.dev/gemini-api/docs/structured-output) [OpenAI Chat API reference](https://platform.openai.com/docs/api-reference/chat/create)
+
+The extraction service applies an exact substring check to candidate quotations. It retains unconfirmed candidates with a null quotation and a warning when the model supplies unsupported quotation text. The source goes to a separate user channel. Semantic corroboration and evidence reconciliation remain outside Phase 1.
+
+Per-process admission limits protect the provider budget, and retries share a single deadline. The Phase 1 route has no user identity or distributed quota store. Production configuration selects a real provider explicitly.
+
+### 22. Hosted NVIDIA Nemotron integration
+
+The primary extraction model is `nvidia/nemotron-3.5-super-vl-120b-a12b` through the existing OpenAI-compatible adapter. The hosted NVIDIA URL and this model ID jointly select the NVIDIA-specific options. Requests use `stream: false`, `chat_template_kwargs.enable_thinking: false`, and the 4,096-token budget from the example configuration. The initial timeout is 60 seconds, shared across attempts and bounded by client cancellation. [NVIDIA Chat Completions reference](https://docs.api.nvidia.com/nim/reference/nvidia-nemotron-3_5-super-vl-120b-a12b-infer) · [NVIDIA reasoning controls](https://docs.nvidia.com/nim/large-language-models/2.0.13/get-started/advanced/get-started-nemotron-3.5-super-vl)
+
+The hosted endpoint returned HTTP 400 for the generated application schema and HTTP 200 for a simpler schema restricting structured values to scalars or null. The adapter sends the simpler native schema, then validates final message content against the full application Zod contract. Explicit `AI_NVIDIA_JSON_MODE=prompt` omits the native schema and retains the same validation. Both modes ignore separate reasoning text.
+
+The requested and returned model identifiers are recorded separately because the NVIDIA service returned `private/nvidia/nemotron-3.5-super-120b-a12b` for the configured public model ID. Diagnostics expose upstream HTTP status and fixed failure categories without upstream error messages or raw responses.

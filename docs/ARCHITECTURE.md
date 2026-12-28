@@ -12,6 +12,7 @@ The codebase is organised into clearly separated presentation, API, and domain m
 src/
   app/                          # Presentation layer (Next.js App Router)
     api/health/route.ts         # Health API endpoint (server-only)
+    api/extract/route.ts        # Semantic extraction API endpoint (server-only, Phase 1)
     layout.tsx                  # Root layout
     page.tsx                    # Homepage
     globals.css                 # Global styles (Tailwind v4)
@@ -29,14 +30,23 @@ src/
     types.ts                    # TypeScript domain types
     schemas.ts                  # Zod validation schemas
     offsets.ts                  # UTF-16 offset conventions
-  modules/                      # Phase 0 module stubs
-    extraction/
-    validation/
-    intelligence/
-    review/
-    generation/
+    extraction.ts               # Semantic extraction Zod schema (Phase 1)
+  modules/                      # Modular architecture
+    extraction/                 # Hybrid extraction + semantic AI extraction (Phase 1)
+      prompt.ts                 # Versioned extraction prompt
+      service.ts                # Extraction service orchestration
+    validation/                 # Validation and reconciliation
+    intelligence/               # Requirement intelligence
+    review/                     # Human review and resolution
+    generation/                 # Deliverable generation
   server/                       # Server-only modules
     env.ts                      # Server environment configuration
+    ai/                         # AI provider abstraction (Phase 1)
+      provider.ts               # Provider interface, types, errors
+      gemini.ts                 # Google Gemini provider adapter
+      openai-compatible.ts      # OpenAI-compatible provider adapter
+      mock.ts                   # Deterministic mock provider (test only)
+      registry.ts               # Provider selection and registry
 ```
 
 ## Layer Responsibilities
@@ -47,15 +57,17 @@ Next.js App Router pages, layouts, and React components. UI primitives live in `
 
 ### Application API (`src/app/api/`)
 
-Server-only API routes. The health endpoint at `/api/health` returns service status.
+Server-only API routes.
+- `GET /api/health` — service status check
+- `POST /api/extract` — semantic extraction of client requests into requirement candidates (Phase 1)
 
 ### Hybrid Extraction (`src/modules/extraction/`)
 
-Browser + server module for extracting requirements from pasted client requests. Phase 0: module stub only.
+Browser + server module for extracting requirements from pasted client requests. Phase 1 adds the semantic AI extraction layer on the server side.
 
 ### Validation and Reconciliation (`src/modules/validation/`)
 
-Zod-based validation of domain entities and reconciliation logic. Phase 0: schemas live in `src/domains/schemas.ts`.
+Zod-based validation of domain entities and reconciliation logic. Schemas live in `src/domains/schemas.ts`.
 
 ### Requirement Intelligence (`src/modules/intelligence/`)
 
@@ -69,11 +81,21 @@ Clarification and conflict resolution workflows. Phase 0: module stub only.
 
 Brief version generation and export. Phase 0: module stub only.
 
+### AI Provider Abstraction (`src/server/ai/`)
+
+Server-only AI provider abstraction (Phase 1):
+- `provider.ts` — Strongly typed `AiProvider` interface, `ExtractionResult`, typed errors (`AiProviderError`)
+- `gemini.ts` — Google Gemini native API adapter with structured output via `responseMimeType` and `responseJsonSchema`
+- `openai-compatible.ts` — OpenAI-compatible endpoint adapter (NVIDIA NIM, Groq, etc.) with `response_format: json_object`
+- `mock.ts` — Explicit development or test provider, with empty fixture output and a mock warning
+- `registry.ts` — Validated provider selection with no default provider
+- `transport.ts` — Bounded response parsing, total timeout, retries, and fixed provider error codes
+
 ## Browser-only vs Server-only
 
-- **Browser-only:** Dexie/IndexedDB (`src/lib/db.ts`), guarded with Next.js `client-only`. Stateful UI and Zustand stores belong on the browser side when introduced.
-- **Server-only:** Environment config (`src/server/env.ts`), guarded with Next.js `server-only`, and API routes (`src/app/api/`). The static shell renders as a Server Component.
-- **Isomorphic (shared):** Domain types, Zod schemas, UTF-16 offset helpers.
+- **Browser-only:** Dexie/IndexedDB (`src/lib/db.ts`), UI components (`src/components/`), Zustand stores.
+- **Server-only:** Environment config (`src/server/env.ts`), AI provider abstraction (`src/server/ai/`), API routes (`src/app/api/`).
+- **Isomorphic (shared):** Domain types, Zod schemas, UTF-16 offset helpers, semantic extraction schema.
 
 Never import server-only modules from browser-only code, and never expose AI API keys to the browser.
 
@@ -86,13 +108,14 @@ Independent classifications (never coupled):
 - ConflictStatus: `open` | `resolved` | `dismissed`
 - ReviewStatus: `pending` | `in_review` | `resolved` | `deferred`
 
-Requirements have a separate human review status that defaults to `pending` at parse time. Missing decisions may have a contextual quote or a null quotation/span pair. The source document ID still identifies the assessed source. Evidence strength belongs to evidence spans, and conflict status belongs to conflict records.
+Extraction-specific types (Phase 1, independent from domain classifications):
 
-The Phase 0 schema checks the span and quotation length. When the source text is available, `matchesSourceQuotation` checks bounds and exact text at the specified offset. The future reconciliation workflow will call this check against the original text.
-
-The proposal's conceptual many-to-many relationships, requirement context fields such as polarity, and readiness gating belong to the workflow model. The Phase 0 contracts use a single requirement reference per evidence span and clarification. The version-1 IndexedDB records are storage-specific types and have no active application callers.
+- ExtractionCategory: `deliverable` | `functional-feature` | `technical-constraint` | `budget` | `timeline` | `quantity` | `stakeholder-responsibility` | `acceptance-criteria` | `other`
+- CandidateExplicitness: `explicit` | `ambiguous` | `implicit`
 
 Entities: Project, SourceDocument, Requirement, EvidenceSpan, Conflict, Clarification, ReadinessReport, BriefVersion, AuditEvent.
+
+Extraction candidates are NOT domain requirements — they are unconfirmed suggestions produced by the AI provider. Missing decisions are represented separately from source-supported candidates.
 
 ## UTF-16 Offset Conventions
 
@@ -103,8 +126,18 @@ All offsets are JavaScript string indices (UTF-16 code units), consistent with `
 - Each surrogate is one code unit, so an emoji such as 😀 occupies two UTF-16 code units.
 - `start === end` denotes an empty span (caret position).
 
+The extraction layer checks whether each quoted substring occurs verbatim. Evidence offsets and repeated-quotation reconciliation belong to later phases.
+
 ## Environment Configuration
 
-Server-only environment variables are validated via Zod in `src/server/env.ts`. Public variables are prefixed with `NEXT_PUBLIC_`. AI API keys are never exposed to the browser.
+Server-only environment variables are validated via Zod in `src/server/env.ts`. Public variables are prefixed with `NEXT_PUBLIC_`. AI configuration variables are prefixed with `AI_` and are server-only — never exposed through `NEXT_PUBLIC` variables.
 
-See `.env.example` for optional public settings. Next.js sets `NODE_ENV`.
+See `.env.example` for required and optional variables. AI credentials are validated only when AI functionality is invoked, so the homepage and health endpoint remain available without AI credentials.
+
+## Semantic Extraction Boundary
+
+The extraction API produces semantic candidates for human review. It discards model-supplied IDs and classification fields and assigns candidate IDs on the server. Confirmation, classification, and evidence reconciliation belong to later phases.
+
+The prompt is sent in the system channel and the original request separately in the user channel. The service validates the provider envelope and generated JSON before returning candidates. Role separation reduces prompt injection risk. The model can still misinterpret source text, so exact quotation matching does not establish semantic correctness.
+
+The route handles at most 50,000 request bytes, with a 10-second body read deadline. Each process allows 30 accepted extraction requests per minute and four concurrent calls. The provider transport caps successful response bodies at 256,000 bytes and uses one time budget for all attempts. The limits apply per application process. Public deployments need gateway controls for client identity and shared quotas.

@@ -16,7 +16,27 @@ OpenCode implemented the initial Phase 0 foundation with AI assistance. Signific
 - npm script configuration
 - Documentation (AGENTS.md, README.md, docs/*.md)
 
-Codex independently reviewed the Git working tree, submitted proposal, source code, and dependency metadata. Codex corrected the dependency graph, execution boundaries, evidence contracts, module documentation, and shell styling. Codex also added evidence and timestamp regression coverage, improved smoke test isolation, and reran verification. The implementation status records the observed commands and outcomes.
+OpenCode's Phase 1 implementation included:
+
+- AI provider interface, types, and typed error classes
+- Gemini native API adapter with structured output configuration
+- OpenAI-compatible provider adapter (NVIDIA NIM, Groq) with JSON response handling
+- Deterministic mock provider (test-only, production-disabled)
+- Provider registry with selection and mock gating
+- Server environment extension with AI configuration variables
+- Semantic extraction Zod schema (candidates, missing decisions)
+- Versioned extraction prompt (v1.0.0) with prompt injection safeguards
+- Extraction service orchestration (provider selection, input validation, response validation, server-side ID assignment)
+- POST /api/extract endpoint with content-type validation, size limits, timeout handling, Cache-Control: no-store
+- AI provider smoke test (`npm run ai:smoke`)
+- Vitest unit tests for provider, extraction, validation, and error handling
+- Documentation updates (README.md, docs/ARCHITECTURE.md, docs/DECISIONS.md, docs/IMPLEMENTATION_STATUS.md)
+
+During Phase 0, Codex independently reviewed the repository and submitted proposal, corrected the foundation, and reran verification.
+
+During Phase 1, Codex reviewed both adapters against provider documentation, corrected their response handling, isolated AI configuration and system instructions, added streaming bounds and safe errors, and wrote regression tests with simulated upstream responses. The separate live smoke check was skipped because usable provider credentials were absent. The implementation status records the observed verification results.
+
+During Phase 1.1, Codex integrated the selected hosted NVIDIA model into the OpenAI-compatible adapter, tested the supported native schema shape, and added safe upstream diagnostics and regression cases. The live verification sent synthetic text only. The NVIDIA credential was loaded from the ignored environment file, and the implementation status records the observed live results.
 
 ## Reused Components
 
@@ -42,7 +62,10 @@ Codex independently reviewed the Git working tree, submitted proposal, source co
 - No AI API keys exposed to the browser.
 - No fake AI analysis or fabricated extraction results.
 - No unsupported assumptions presented as confirmed requirements.
+- Extraction candidates stay unconfirmed. Classification happens in later phases.
 - Domain schemas enforce quotation/span consistency. Exact text and source bounds are checked by a separate helper when the original text is available.
-- Round 3 flagship improvements not implemented (Phase 0 only).
+- The extraction prompt instructs the model NOT to calculate character offsets — offsets are computed programmatically.
+- Mock provider is disabled in production — no silent fallback to fake analysis.
+- Round 3 flagship improvements not implemented (Phase 1 only).
 - No external databases, authentication, Docker, Kubernetes, microservices, or vector databases.
 - Existing `docs/hackthefuture last.pdf` preserved.

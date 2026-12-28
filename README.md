@@ -8,7 +8,9 @@ Clarity Before Code — Evidence-grounded requirements engineering platform for 
 
 ## Overview
 
-BriefReady AI converts incomplete client requests into editable project briefs, separating confirmed requirements, unclear wording, and missing decisions. Phase 0 establishes a clean, production-oriented, modular application foundation.
+BriefReady AI converts incomplete client requests into editable project briefs, separating confirmed requirements, unclear wording, and missing decisions.
+
+Phase 0 established the modular application foundation. Phase 1 implements the semantic AI extraction layer that transforms unstructured client requests into schema-validated requirement candidates.
 
 ## Technology Stack
 
@@ -53,6 +55,38 @@ Install the browser for smoke tests with `npx playwright install chromium`.
 | `npm run typecheck` | TypeScript `tsc --noEmit` |
 | `npm run test` | Vitest unit tests |
 | `npm run test:e2e` | Playwright e2e tests |
+| `npm run ai:smoke` | AI provider smoke test |
+
+## AI Provider Configuration
+
+BriefReady AI supports multiple AI providers for semantic extraction. All AI configuration is server-side only — API keys are never exposed to the browser.
+
+The primary model is NVIDIA Nemotron 3.5 Super VL 120B A12B, served through the existing OpenAI-compatible adapter. Copy the example settings to `.env.local` and set `AI_API_KEY` there with your NVIDIA credential.
+
+### Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `AI_PROVIDER` | For extraction | `gemini` or `openai-compatible`. Explicit `mock` is available only in development and tests. |
+| `AI_MODEL` | For live extraction | Provider-specific model that supports JSON output |
+| `AI_API_KEY` | For live extraction | API key for the selected provider |
+| `AI_BASE_URL` | For OpenAI-compatible | HTTPS API base URL including the provider's path prefix, such as `/v1` |
+| `AI_TIMEOUT_MS` | No | Total provider time including response reads and retries (100–60000, default 30000) |
+| `AI_MAX_RETRIES` | No | Transient-failure retries (0–3, default 1) |
+| `AI_MAX_OUTPUT_TOKENS` | No | Output token limit (1–16384, default 4096) |
+| `AI_NVIDIA_JSON_MODE` | No | Hosted Nemotron output mode, `schema` by default. Use `prompt` only if native schema is unavailable. Both modes validate the final JSON with Zod. |
+
+Copy `.env.example` to `.env.local` and fill in values. Never commit real secrets.
+
+### Extraction API
+
+`POST /api/extract` accepts `application/json` with a nonempty `sourceText` string. Its success response contains `candidates`, `missingDecisions`, and `metadata`. Candidates have server-assigned IDs and represent suggestions for human review. The service removes quotations that do not match the source exactly. The source text is sent to the configured external provider.
+
+The route streams up to 50,000 request bytes and returns `400` for invalid JSON or source text, `408` for a body read timeout, `413` for oversize input, and `415` for unsupported media. AI errors include a stable `code` and `retryable` flag. Missing or invalid configuration returns `503`, local or upstream rate limiting returns `429`, upstream failures return `502`, and an upstream timeout returns `504`. Responses include `Cache-Control: no-store`. The in-process limiter allows 30 requests per minute and four concurrent extractions per process. Public deployments need access and shared rate controls at their gateway.
+
+Run `npm run ai:smoke` with a live provider and credentials in the environment or `.env.local`. The smoke test sends only synthetic text and reports upstream status, model identifiers, latency, JSON mode, and quotation counts. With no live provider credentials, the command reports a skipped check. The standard unit suite uses simulated responses.
+
+The NVIDIA request is non-streaming and sets `chat_template_kwargs.enable_thinking=false`. The adapter reads extraction JSON from the final message content. It records only whether a separate reasoning field was populated. A successful extraction response includes upstream HTTP status and the provider-reported model when available. A failed response can include upstream status and a fixed output issue such as `truncated` or `malformed_json`.
 
 ## Verification
 
@@ -68,7 +102,9 @@ Before marking any task complete:
 ```
 src/
   app/                  # Presentation layer (Next.js App Router)
-    api/health/         # Health API endpoint
+    api/
+      health/           # Health API endpoint
+      extract/          # Semantic extraction API endpoint (Phase 1)
     layout.tsx
     page.tsx            # Homepage
     globals.css
@@ -82,14 +118,24 @@ src/
     types.ts            # TypeScript domain types
     schemas.ts          # Zod validation schemas
     offsets.ts          # UTF-16 character-offset conventions
+    extraction.ts       # Semantic extraction Zod schema (Phase 1)
   modules/              # Modular architecture
-    extraction/         # Hybrid extraction (browser + server)
+    extraction/         # Semantic extraction layer (Phase 1)
+      prompt.ts         # Versioned extraction prompt
+      service.ts        # Extraction service orchestration
     validation/         # Validation and reconciliation
     intelligence/       # Requirement intelligence
     review/             # Human review and resolution
     generation/         # Deliverable generation
   server/               # Server-only modules
     env.ts              # Server environment configuration
+    ai/                 # AI provider abstraction (Phase 1)
+      provider.ts       # Provider interface, types, errors
+      gemini.ts         # Google Gemini provider adapter
+      openai-compatible.ts  # OpenAI-compatible provider adapter
+      mock.ts           # Deterministic mock provider (test only)
+      registry.ts       # Provider selection and registry
+      smoke.test.ts     # Provider smoke tests
 ```
 
 ## Environment Configuration
@@ -100,14 +146,22 @@ Copy `.env.example` to `.env.local` and fill in values. Never commit real secret
 NEXT_PUBLIC_APP_NAME=BriefReady AI
 NEXT_PUBLIC_APP_TAGLINE=Clarity Before Code
 NEXT_PUBLIC_BASE_URL=http://localhost:3000
-```
 
-Next.js sets `NODE_ENV` for development and production. The homepage uses the Phase 0 branding, and `/api/health` reads the service name from the environment configuration.
+# AI provider configuration (server-side only)
+AI_PROVIDER=openai-compatible
+AI_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
+AI_API_KEY=
+AI_BASE_URL=https://integrate.api.nvidia.com/v1
+AI_TIMEOUT_MS=60000
+AI_MAX_RETRIES=1
+AI_MAX_OUTPUT_TOKENS=4096
+AI_NVIDIA_JSON_MODE=schema
+```
 
 ## Documentation
 
 - `docs/ARCHITECTURE.md` — Architecture overview and decisions
-- `docs/IMPLEMENTATION_STATUS.md` — Phase 0 implementation status
+- `docs/IMPLEMENTATION_STATUS.md` — Phase 0 and Phase 1 implementation status
 - `docs/DECISIONS.md` — Architectural decisions and deviations
 - `docs/AI_ASSISTANCE.md` — AI assistance and reused components
 - `AGENTS.md` — Agent guidelines and coding conventions

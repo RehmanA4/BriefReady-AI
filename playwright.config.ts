@@ -21,6 +21,7 @@ export default defineConfig({
   ],
   webServer: {
     command: "npm run dev -- --hostname 127.0.0.1 --port 3100",
+    env: { AI_PROVIDER: "gemini", AI_MODEL: "", AI_API_KEY: "", AI_BASE_URL: "" },
     url: baseURL,
     reuseExistingServer: false,
     timeout: 120 * 1000,
