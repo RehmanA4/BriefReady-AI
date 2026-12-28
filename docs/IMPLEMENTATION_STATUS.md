@@ -76,3 +76,25 @@ One authenticated request through the production hybrid route returned HTTP 200 
 | `npm run test:e2e` | 5 Chromium tests passed in 10.5 seconds |
 
 No Phase 2 MVP blockers remain.
+
+## Phase 3 — basic evidence verification and requirement classification
+
+**Verdict: PASS.** OpenCode's draft was reviewed against Phase 2 checkpoint `d834ba1`. The initial type check passed, and the initial unit run had 163 passes and one analysis-route test timeout.
+
+The review found that the draft could approve an unsupported model description from a verbatim quotation, retain invalid offsets, and silently run hybrid extraction for semantic mode. Phase 3 now checks the quotation and offset pair, quarantines model interpretations, and confirms only claims covered by narrow literal source rules or a verified explicit budget cap. It preserves the core deliverable separately from vague language. Negative and conditional candidates remain scoped, and disputed values remain unclear with open conflict status and pending human review. Missing decisions are separate and their evidence fields are null.
+
+The analysis API honors semantic mode and labels deterministic-only degradation in hybrid mode. Both endpoints use the existing provider admission budget. Phase 2 extraction and the NVIDIA adapter retain their previous behavior and response contract.
+
+### Verification
+
+| Check | Observed result |
+|---|---|
+| `npm run lint` | Exit 0, no diagnostics |
+| `npm run typecheck` | Exit 0 |
+| `npm run test` | 13 files passed, 170 tests passed |
+| `npm run build` | Compiled in 3.4 seconds, static generation 7/7, analysis and extraction routes dynamic |
+| `npm run test:e2e` | 6 Chromium tests passed in 12.2 seconds |
+
+One no-retry authenticated production request on 28 December 2026 sent the submitted proposal's e-commerce example. Both the analysis route and NVIDIA returned HTTP 200 in 6,021 ms end to end. The provider returned `private/nvidia/nemotron-3.5-super-120b-a12b`. The response contained four confirmed statements, six unclear items, and two separate missing decisions. All ten populated UTF-16 spans matched the source. It recorded the website, online payments, ₹25,000 cap, and client logo commitment. “Modern” and ASAP remained unclear, and both five and ten pages remained unresolved. A temporary-log cleanup error in the probe wrapper was resolved separately without a second provider request.
+
+No Phase 3 blockers remain. The literal rules cover a small subset of assertions. The single live response verifies the integration and this example, while broader entailment, extraction accuracy, and conflict resolution remain outside this phase.

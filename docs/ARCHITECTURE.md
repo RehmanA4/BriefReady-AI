@@ -13,6 +13,7 @@ src/
   app/                          # Presentation layer (Next.js App Router)
     api/health/route.ts         # Health API endpoint (server-only)
     api/extract/route.ts        # Semantic and hybrid extraction (server-only)
+    api/analyze/route.ts        # Evidence verification + classification (server-only, Phase 3)
     layout.tsx                  # Root layout
     page.tsx                    # Homepage
     globals.css                 # Global styles (Tailwind v4)
@@ -31,6 +32,7 @@ src/
     schemas.ts                  # Zod validation schemas
     offsets.ts                  # UTF-16 offset conventions
     extraction.ts               # Semantic extraction Zod schema (Phase 1)
+    classification.ts           # Classification Zod schema (Phase 3)
     deterministic.ts           # Deterministic candidate schema and evidence checks
   modules/                      # Modular architecture
     extraction/
@@ -39,7 +41,8 @@ src/
       deterministic/            # Currency, quantity, timeline, and context rules
       hybrid/                   # Candidate reconciliation and provider integration
     validation/                 # Validation and reconciliation
-    intelligence/               # Requirement intelligence
+    intelligence/               # Requirement intelligence (Phase 3)
+      analysis.ts               # Evidence verification and classification service
     review/                     # Human review and resolution
     generation/                 # Deliverable generation
   server/                       # Server-only modules
@@ -118,9 +121,11 @@ Extraction-specific types (Phase 1, independent from domain classifications):
 - ExtractionCategory: `deliverable` | `functional-feature` | `technical-constraint` | `budget` | `timeline` | `quantity` | `stakeholder-responsibility` | `acceptance-criteria` | `other`
 - CandidateExplicitness: `explicit` | `ambiguous` | `implicit`
 
+The analysis schema reuses the domain classification, evidence, conflict, and review types. An open conflict and exact evidence can coexist with an unclear requirement and pending human review.
+
 Entities: Project, SourceDocument, Requirement, EvidenceSpan, Conflict, Clarification, ReadinessReport, BriefVersion, AuditEvent.
 
-Extraction candidates are NOT domain requirements — they are unconfirmed suggestions produced by the AI provider. Missing decisions are represented separately from source-supported candidates.
+Extraction candidates are NOT domain requirements — they are unconfirmed suggestions produced by the AI provider. Missing decisions are represented separately from source-supported candidates. Classified requirements carry an independent classification, evidence strength, and context (negated/conditional/none) — none of these are coupled to each other.
 
 ## UTF-16 Offset Conventions
 
@@ -141,8 +146,22 @@ See `.env.example` for required and optional variables. AI credentials are valid
 
 ## Semantic Extraction Boundary
 
-The extraction API produces candidates for human review. It discards model-supplied IDs and classification fields and assigns candidate IDs on the server. Requirement classification, confirmation, and conflict resolution belong to later phases.
+The extraction API produces candidates for human review. It discards model-supplied IDs and classification fields and assigns candidate IDs on the server. The analysis endpoint adds Phase 3 classification. Conflict resolution remains future work.
 
 The prompt is sent in the system channel and the original request separately in the user channel. The service validates the provider envelope and generated JSON before returning candidates. Role separation reduces prompt injection risk. The model can still misinterpret source text, so exact quotation matching does not establish semantic correctness.
 
-The route handles at most 50,000 request bytes, with a 10-second body read deadline. Each process allows 30 accepted extraction requests per minute and four concurrent calls. The provider transport caps successful response bodies at 256,000 bytes and uses one time budget for all attempts. The limits apply per application process. Public deployments need gateway controls for client identity and shared quotas.
+Both routes handle at most 50,000 request bytes, with a 10-second body read deadline. Extraction and analysis share an admission limiter with a budget of 30 accepted requests per minute and four concurrent calls per application process. The provider transport caps successful response bodies at 256,000 bytes and uses one time budget for all attempts. Public deployments need gateway controls for client identity and shared quotas.
+
+## Classification Boundary
+
+The analysis API at `POST /api/analyze` uses hybrid extraction by default. The semantic mode accepts only semantic candidates as input. Both use the same source checks. A hybrid provider failure returns a labeled deterministic-only response.
+
+- **Confirmed** is limited to source assertions supported by a literal rule or an independently validated budget cap. A narrower literal deliverable can coexist with an unclear vague attribute.
+- **Unclear** covers unverified interpretations, negative or conditional statements, vague wording, and unresolved quantities. Model interpretations are separate from the source-backed description.
+- **Missing** labels separate decision suggestions with null evidence fields. A suggestion still requires review.
+
+Open value disagreements have separate conflict status and related IDs. Evidence strength describes source support, and human review begins pending on every row.
+
+## Evidence Verification
+
+Every populated quotation and UTF-16 span must match the immutable request exactly. Analysis clears all three evidence fields when anchoring fails. Repeated model quotations require a unique occurrence. A verified quotation establishes traceability. The Phase 3 rules cover a limited set of literal assertions, and human review remains the authority on broader interpretations.

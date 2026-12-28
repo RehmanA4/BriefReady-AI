@@ -202,3 +202,9 @@ The semantic endpoint keeps its default behavior. Clients opt into hybrid mode w
 Reconciliation matches on source location and category. It merges only one compatible deterministic rule with a uniquely anchored model quotation. Differing values, ambiguous matches, and unrelated candidates remain independent. Review links flag differing same-unit values with comparable operators and do not resolve contradictions. Hybrid mode limits deterministic output to 250 candidates and links to eight per candidate.
 
 Deferred work includes browser-side execution, compound written counts, complex and mixed-currency amounts, conversion and rate expressions, exhaustive calendar and locale parsing, syntactic negation and conditional scope, choosing a specific occurrence of a repeated quote, advanced semantic deduplication, and conflict resolution. The MVP does not infer missing decisions from rule candidates.
+
+### 24. Phase 3 source evidence and confirmation
+
+An exact UTF-16 anchor establishes traceability. Confirmation uses a small set of literal source rules for explicit website or application requests, online payments, client-supplied assets, and explicit budget caps. The displayed confirmed statement uses the independently verified wording and value. An added model description or interpretation is recorded separately as unverified. Vague wording and disputed quantities remain visible for review.
+
+Analysis reuses the shared classification, evidence, conflict, and review types. Missing decisions are labeled separately and have null evidence. The existing extraction responses are preserved, and the new analysis route shares the existing in-process provider admission limit.

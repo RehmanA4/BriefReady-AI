@@ -6,13 +6,7 @@ import { ExtractionService } from "@/modules/extraction/service";
 import { HybridExtractionPipeline } from "@/modules/extraction/hybrid/pipeline";
 import { AiProviderError, aiErrorMessages, type AiErrorCode } from "@/server/ai/provider";
 import { BodyTooLargeError, readBoundedBody } from "@/server/read-body";
-
-const WINDOW_MS = 60_000;
-const MAX_REQUESTS_PER_WINDOW = 30;
-const MAX_CONCURRENT_EXTRACTIONS = 4;
-let windowEnds = 0;
-let requestsInWindow = 0;
-let inFlight = 0;
+import { takeExtractionSlot } from "@/server/extraction-limit";
 
 const statuses: Record<AiErrorCode, number> = {
   missing_configuration: 503,
@@ -71,20 +65,8 @@ export async function POST(request: Request): Promise<NextResponse> {
     return json({ error: "sourceText is required and must not be empty" }, 400);
   }
 
-  const now = Date.now();
-  if (now >= windowEnds) {
-    windowEnds = now + WINDOW_MS;
-    requestsInWindow = 0;
-  }
-  if (requestsInWindow >= MAX_REQUESTS_PER_WINDOW) {
-    return errorResponse(new AiProviderError("rate_limited", true, Math.ceil((windowEnds - now) / 1_000)));
-  }
-  if (inFlight >= MAX_CONCURRENT_EXTRACTIONS) {
-    return errorResponse(new AiProviderError("rate_limited", true, 1));
-  }
-
-  requestsInWindow += 1;
-  inFlight += 1;
+  const slot = takeExtractionSlot();
+  if (slot.kind === "limited") return errorResponse(new AiProviderError("rate_limited", true, slot.retryAfterSeconds));
   try {
     const sourceText = input.data.sourceText;
 
@@ -106,6 +88,6 @@ export async function POST(request: Request): Promise<NextResponse> {
   } catch (error) {
     return errorResponse(error instanceof AiProviderError ? error : new AiProviderError("provider_unavailable"));
   } finally {
-    inFlight -= 1;
+    slot.release();
   }
 }

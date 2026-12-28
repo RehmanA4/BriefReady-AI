@@ -53,3 +53,17 @@ test("hybrid extraction explicitly degrades to exact deterministic evidence with
     expect(sourceText.slice(start, end)).toBe(quotation);
   }
 });
+
+test("analysis labels provider degradation and preserves unresolved page counts", async ({ request }) => {
+  const sourceText = "🚀 Build a modern e-commerce website with five pages. It should have ten separate pages. Deliver ASAP.";
+  const response = await request.post("/api/analyze", { data: { sourceText } });
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.metadata).toMatchObject({ mode: "degraded-deterministic-only", degradedMode: true });
+  expect(result.missingDecisions).toEqual([]);
+  for (const value of [5, 10]) {
+    expect(result.requirements).toContainEqual(expect.objectContaining({
+      normalizedValue: value, unit: "pages", classification: "unclear", conflictStatus: "open", reviewStatus: "pending",
+    }));
+  }
+});

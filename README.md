@@ -88,6 +88,8 @@ Run `npm run ai:smoke` with a live provider and credentials in the environment o
 
 Phase 2 hybrid extraction is available at `POST /api/extract?mode=hybrid` with the same `sourceText` body. It adds deterministic candidates, evidence offsets, and provenance. A provider failure returns a labeled deterministic-only result. Calling the route without a mode retains semantic extraction.
 
+Phase 3 adds `POST /api/analyze` with the same `sourceText` body. It uses hybrid input by default. Set `?mode=semantic` to classify only semantic candidates. Exact UTF-16 quotation spans establish traceability. Confirmed statements require a narrow literal assertion or a verified budget cap. Other model interpretations remain marked as unverified. A deliverable can be confirmed in narrower wording while its vague attributes remain unclear. Negated and conditional candidates retain their source context. Contradictory quantities remain unclear with open conflict status, and missing decisions carry no quotation or offsets. Hybrid mode explicitly labels provider degradation.
+
 The NVIDIA request is non-streaming and sets `chat_template_kwargs.enable_thinking=false`. The adapter reads extraction JSON from the final message content. It records only whether a separate reasoning field was populated. A successful extraction response includes upstream HTTP status and the provider-reported model when available. A failed response can include upstream status and a fixed output issue such as `truncated` or `malformed_json`.
 
 ## Verification
@@ -107,6 +109,7 @@ src/
     api/
       health/           # Health API endpoint
       extract/          # Semantic extraction API endpoint (Phase 1)
+      analyze/          # Evidence verification + classification (Phase 3)
     layout.tsx
     page.tsx            # Homepage
     globals.css
@@ -121,12 +124,16 @@ src/
     schemas.ts          # Zod validation schemas
     offsets.ts          # UTF-16 character-offset conventions
     extraction.ts       # Semantic extraction Zod schema (Phase 1)
+    classification.ts   # Classification Zod schema (Phase 3)
   modules/              # Modular architecture
     extraction/         # Semantic extraction layer (Phase 1)
       prompt.ts         # Versioned extraction prompt
       service.ts        # Extraction service orchestration
+      deterministic/    # Currency, quantity, timeline, and context rules (Phase 2)
+      hybrid/           # Candidate reconciliation and provider integration (Phase 2)
     validation/         # Validation and reconciliation
-    intelligence/       # Requirement intelligence
+    intelligence/       # Requirement intelligence (Phase 3)
+      analysis.ts       # Evidence verification and classification service
     review/             # Human review and resolution
     generation/         # Deliverable generation
   server/               # Server-only modules

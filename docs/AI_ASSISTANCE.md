@@ -40,6 +40,8 @@ During Phase 1.1, Codex integrated the selected hosted NVIDIA model into the Ope
 
 OpenCode drafted Phase 2's deterministic extractors, hybrid pipeline, route opt-in, and tests. Codex diagnosed the build failures, corrected numeric parsing and evidence anchoring, simplified reconciliation and degradation handling, and added end-to-end and unit regression coverage. Verification results and the synthetic live run are recorded in the implementation status.
 
+OpenCode drafted the Phase 3 classification schema, analysis service, endpoint, and tests. Codex independently reviewed the draft and verified the submitted proposal example. Codex added narrow source assertion checks, quarantined model interpretations, corrected source spans and semantic mode routing, and added tests for contradictions, unsupported inferences, and degradation. The implementation status records the independent automated and live results.
+
 ## Reused Components
 
 | Component | Source | Modifications |
@@ -68,6 +70,7 @@ OpenCode drafted Phase 2's deterministic extractors, hybrid pipeline, route opt-
 - Domain schemas enforce quotation/span consistency. Exact text and source bounds are checked by a separate helper when the original text is available.
 - The extraction prompt instructs the model NOT to calculate character offsets — offsets are computed programmatically.
 - Mock provider is disabled in production — no silent fallback to fake analysis.
-- Implementation stops at Phase 2.
+- Implementation stops at Phase 3.
+- Classification never presents unsupported assumptions as confirmed requirements.
 - No external databases, authentication, Docker, Kubernetes, microservices, or vector databases.
 - Existing `docs/hackthefuture last.pdf` preserved.
