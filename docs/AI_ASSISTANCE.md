@@ -42,6 +42,8 @@ OpenCode drafted Phase 2's deterministic extractors, hybrid pipeline, route opt-
 
 OpenCode drafted the Phase 3 classification schema, analysis service, endpoint, and tests. Codex independently reviewed the draft and verified the submitted proposal example. Codex added narrow source assertion checks, quarantined model interpretations, corrected source spans and semantic mode routing, and added tests for contradictions, unsupported inferences, and degradation. The implementation status records the independent automated and live results.
 
+During Phase 4, OpenCode implemented the missing-decision detection and clarification question layer: `ClarificationQuestion` and `QuestionnaireResult` types with Zod schemas, `QuestionGenerator` with deterministic question generation from unclear requirements, missing decisions, conflict hints, and project-context rules, priority assignment (blocker/high/medium/low), question deduplication, and copy-ready plain-text output. `POST /api/analyze` was extended to include `questionnaire` in its response. Focused unit and integration tests cover all acceptance criteria cases (five vs ten pages blocker, ASAP deadline, modern design, payment gateway, conditional SMS, duplicate removal, missing decisions separate from requirements). Codex reviewed question-generation logic, corrected category assignment for time-related vague terms, fixed Zod schema field types, and verified typecheck/lint/build/test compliance.
+
 ## Reused Components
 
 | Component | Source | Modifications |
@@ -70,7 +72,7 @@ OpenCode drafted the Phase 3 classification schema, analysis service, endpoint, 
 - Domain schemas enforce quotation/span consistency. Exact text and source bounds are checked by a separate helper when the original text is available.
 - The extraction prompt instructs the model NOT to calculate character offsets — offsets are computed programmatically.
 - Mock provider is disabled in production — no silent fallback to fake analysis.
-- Implementation stops at Phase 3.
+- Implementation stops at Phase 4.
 - Classification never presents unsupported assumptions as confirmed requirements.
 - No external databases, authentication, Docker, Kubernetes, microservices, or vector databases.
 - Existing `docs/hackthefuture last.pdf` preserved.

@@ -13,7 +13,7 @@ src/
   app/                          # Presentation layer (Next.js App Router)
     api/health/route.ts         # Health API endpoint (server-only)
     api/extract/route.ts        # Semantic and hybrid extraction (server-only)
-    api/analyze/route.ts        # Evidence verification + classification (server-only, Phase 3)
+    api/analyze/route.ts        # Evidence verification, classification, and clarification questionnaire (server-only, Phases 3-4)
     layout.tsx                  # Root layout
     page.tsx                    # Homepage
     globals.css                 # Global styles (Tailwind v4)
@@ -27,12 +27,13 @@ src/
   lib/
     utils.ts                    # Shared class-name utility
     db.ts                       # Dexie IndexedDB instance (browser-only)
-  domains/                      # Shared domain (isomorphic)
+    domains/                      # Shared domain (isomorphic)
     types.ts                    # TypeScript domain types
     schemas.ts                  # Zod validation schemas
     offsets.ts                  # UTF-16 offset conventions
     extraction.ts               # Semantic extraction Zod schema (Phase 1)
     classification.ts           # Classification Zod schema (Phase 3)
+    clarification.ts            # Clarification question Zod schema (Phase 4)
     deterministic.ts           # Deterministic candidate schema and evidence checks
   modules/                      # Modular architecture
     extraction/
@@ -41,8 +42,9 @@ src/
       deterministic/            # Currency, quantity, timeline, and context rules
       hybrid/                   # Candidate reconciliation and provider integration
     validation/                 # Validation and reconciliation
-    intelligence/               # Requirement intelligence (Phase 3)
-      analysis.ts               # Evidence verification and classification service
+    intelligence/               # Requirement intelligence (Phases 3-4)
+      analysis.ts               # Evidence verification and classification service (Phase 3)
+      questions.ts              # Clarification question generation (Phase 4)
     review/                     # Human review and resolution
     generation/                 # Deliverable generation
   server/                       # Server-only modules
@@ -165,3 +167,16 @@ Open value disagreements have separate conflict status and related IDs. Evidence
 ## Evidence Verification
 
 Every populated quotation and UTF-16 span must match the immutable request exactly. Analysis clears all three evidence fields when anchoring fails. Repeated model quotations require a unique occurrence. A verified quotation establishes traceability. The Phase 3 rules cover a limited set of literal assertions, and human review remains the authority on broader interpretations.
+
+## Clarification Questionnaire
+
+The analysis API at `POST /api/analyze` returns a `questionnaire` field with prioritized clarification questions. Each question includes:
+
+- **Priority**: `blocker` (unresolved contradictions preventing scope definition), `high` (major scope/budget/deadline decisions), `medium` (important nonblocking details), `low` (optional refinements)
+- **Category**: `scope`, `deadline`, `budget`, `ownership`, `technical`, `acceptance`, `feature`
+- **Source**: `missing-decision`, `unclear-requirement`, or `conflict-hint`
+- **Related IDs**: Links to the originating requirement, missing decision, or conflict
+- **Reason**: Concise explanation of why the question matters
+- **Quotation**: Exact source text supporting the question, or null for missing decisions
+
+Questions are generated deterministically from missing decisions, unclear requirements, conflict hints, and project-context rules (missing budget, deadline, ownership, payment gateway, acceptance criteria). Questions are deduplicated, and questions already answered by the source text are skipped. A copy-ready `plainText` string is included for direct display. Degraded mode (provider failure) is explicitly labeled and produces deterministic-only questions.

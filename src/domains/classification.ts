@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ConflictStatus, EvidenceStrength, RequirementClassification, ReviewStatus } from "./types";
+import { QuestionnaireResultSchema } from "./clarification";
 
 export type { EvidenceStrength, RequirementClassification } from "./types";
 
@@ -49,6 +50,7 @@ const MissingDecisionSchema = z.object({
 export const ClassificationResultSchema = z.object({
   requirements: z.array(ClassifiedRequirementSchema),
   missingDecisions: z.array(MissingDecisionSchema),
+  questionnaire: QuestionnaireResultSchema,
   metadata: z.object({
     sourceMode: z.enum(["hybrid", "degraded-deterministic-only", "semantic"]),
     totalCandidates: z.number().int().nonnegative(),
@@ -70,3 +72,4 @@ export type ClassifiedRequirement = z.infer<typeof ClassifiedRequirementSchema>;
 export type ClassificationResult = z.infer<typeof ClassificationResultSchema>;
 export type ClassifiedRequirementInput = z.input<typeof ClassifiedRequirementSchema>;
 export type ClassificationResultInput = z.input<typeof ClassificationResultSchema>;
+export type MissingDecisionInput = z.input<typeof MissingDecisionSchema>;

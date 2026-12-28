@@ -54,6 +54,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     return json({
       requirements: result.requirements,
       missingDecisions: result.missingDecisions,
+      questionnaire: result.questionnaire,
       metadata: { ...metadata, mode: sourceMode },
     });
   } catch (error) {

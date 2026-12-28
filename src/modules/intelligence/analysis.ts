@@ -10,6 +10,7 @@ import { extractMonetaryConstraints } from "@/modules/extraction/deterministic/m
 import { sourceClause } from "@/modules/extraction/deterministic/context";
 import { ExtractionService } from "@/modules/extraction/service";
 import { isAsserted, literalFacts, sourceContext, type Anchor } from "./source-facts";
+import { QuestionGenerator } from "./questions";
 
 type AnalysisInput = Pick<HybridExtractionResult, "candidates" | "missingDecisions"> & {
   metadata: Pick<HybridExtractionResult["metadata"], "degradedMode" | "warnings" | "semantic" | "semanticFailure"> & {
@@ -120,9 +121,42 @@ export class AnalysisService {
       evidenceStrength: "weak" as const, conflictStatus: null, reviewStatus: "pending" as const,
     }));
     const confirmedCount = requirements.filter((requirement) => requirement.classification === "confirmed").length;
+
+    const generator = new QuestionGenerator();
+    const questionnaire = generator.generateQuestions(
+      ClassificationResultSchema.parse({
+        requirements,
+        missingDecisions,
+        questionnaire: {
+          questions: [],
+          plainText: "",
+          metadata: {
+            totalQuestions: 0,
+            blockerCount: 0,
+            highCount: 0,
+            mediumCount: 0,
+            lowCount: 0,
+            degradedMode: result.metadata.degradedMode,
+          },
+        },
+        metadata: {
+          sourceMode: result.metadata.mode,
+          totalCandidates: requirements.length,
+          confirmedCount,
+          unclearCount: requirements.length - confirmedCount,
+          missingCount: missingDecisions.length,
+          processedAt: new Date().toISOString(),
+          degradedMode: result.metadata.degradedMode,
+          warnings: result.metadata.warnings,
+        },
+      }),
+      source,
+    );
+
     return ClassificationResultSchema.parse({
       requirements,
       missingDecisions,
+      questionnaire,
       metadata: {
         sourceMode: result.metadata.mode, totalCandidates: requirements.length, confirmedCount,
         unclearCount: requirements.length - confirmedCount, missingCount: missingDecisions.length,

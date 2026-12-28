@@ -23,8 +23,10 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 BriefReady AI is an evidence-grounded requirements engineering platform for HackTheFuture 2026 Round 2. The platform converts incomplete client requests into editable project briefs, separating confirmed requirements, unclear wording, and missing decisions.
 
 **Phase 0:** Establish a clean, production-oriented, modular application foundation. (Complete)
-**Phase 1 (current):** Semantic AI extraction layer — provider abstraction, extraction API, validation.
-Do NOT implement Round 3 flagship improvements.
+**Phase 1:** Semantic AI extraction layer — provider abstraction, extraction API, validation. (Complete)
+**Phase 2:** Deterministic and hybrid extraction — rule-based extractors, reconciliation, hybrid API. (Complete)
+**Phase 3:** Evidence verification and requirement classification — `POST /api/analyze`, confirmed/unclear/missing classification. (Complete)
+**Phase 4 (current):** Missing-decision detection and prioritized client clarification questions — `POST /api/analyze` questionnaire. Do NOT implement Round 3 flagship improvements.
 
 **Team:** the AI MAN
 **Participant:** Mohammad Abdul Rehman
@@ -56,6 +58,8 @@ Never import server-only modules from browser-only code, and never expose AI API
 - `src/domains/schemas.ts` — Zod validation schemas for all domain types.
 - `src/domains/offsets.ts` — UTF-16 character-offset conventions compatible with JavaScript string indexing.
 - `src/domains/extraction.ts` — Zod schema for AI-generated extraction candidates.
+- `src/domains/classification.ts` — Classification Zod schema (Phase 3).
+- `src/domains/clarification.ts` — Clarification question Zod schema (Phase 4).
 
 ### Independent Classifications
 

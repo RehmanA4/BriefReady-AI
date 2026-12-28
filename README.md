@@ -90,6 +90,8 @@ Phase 2 hybrid extraction is available at `POST /api/extract?mode=hybrid` with t
 
 Phase 3 adds `POST /api/analyze` with the same `sourceText` body. It uses hybrid input by default. Set `?mode=semantic` to classify only semantic candidates. Exact UTF-16 quotation spans establish traceability. Confirmed statements require a narrow literal assertion or a verified budget cap. Other model interpretations remain marked as unverified. A deliverable can be confirmed in narrower wording while its vague attributes remain unclear. Negated and conditional candidates retain their source context. Contradictory quantities remain unclear with open conflict status, and missing decisions carry no quotation or offsets. Hybrid mode explicitly labels provider degradation.
 
+Phase 4 adds missing-decision detection and prioritized clarification questions to `POST /api/analyze`. The response now includes a `questionnaire` field with copy-ready plain-text questions, each tagged with priority (blocker, high, medium, low), category, source, and linked requirement/missing-decision/conflict IDs. Questions are generated deterministically from unclear requirements, missing decisions, conflict hints, and project-context rules (budget, deadline, ownership, payment gateway, acceptance criteria). Duplicate questions are removed and questions already answered by the source are skipped.
+
 The NVIDIA request is non-streaming and sets `chat_template_kwargs.enable_thinking=false`. The adapter reads extraction JSON from the final message content. It records only whether a separate reasoning field was populated. A successful extraction response includes upstream HTTP status and the provider-reported model when available. A failed response can include upstream status and a fixed output issue such as `truncated` or `malformed_json`.
 
 ## Verification
@@ -132,8 +134,9 @@ src/
       deterministic/    # Currency, quantity, timeline, and context rules (Phase 2)
       hybrid/           # Candidate reconciliation and provider integration (Phase 2)
     validation/         # Validation and reconciliation
-    intelligence/       # Requirement intelligence (Phase 3)
+    intelligence/       # Requirement intelligence (Phase 3+4)
       analysis.ts       # Evidence verification and classification service
+      questions.ts      # Clarification question generation (Phase 4)
     review/             # Human review and resolution
     generation/         # Deliverable generation
   server/               # Server-only modules

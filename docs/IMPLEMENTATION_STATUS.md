@@ -98,3 +98,42 @@ The analysis API honors semantic mode and labels deterministic-only degradation 
 One no-retry authenticated production request on 28 December 2026 sent the submitted proposal's e-commerce example. Both the analysis route and NVIDIA returned HTTP 200 in 6,021 ms end to end. The provider returned `private/nvidia/nemotron-3.5-super-120b-a12b`. The response contained four confirmed statements, six unclear items, and two separate missing decisions. All ten populated UTF-16 spans matched the source. It recorded the website, online payments, ₹25,000 cap, and client logo commitment. “Modern” and ASAP remained unclear, and both five and ten pages remained unresolved. A temporary-log cleanup error in the probe wrapper was resolved separately without a second provider request.
 
 No Phase 3 blockers remain. The literal rules cover a small subset of assertions. The single live response verifies the integration and this example, while broader entailment, extraction accuracy, and conflict resolution remain outside this phase.
+
+## Phase 4 — missing-decision detection and clarification questions
+
+**Verdict: PASS.** Phase 4 adds missing-decision detection and prioritized clarification questions to `POST /api/analyze`. The `QuestionGenerator` produces deterministic questions from unclear requirements, missing decisions, conflict hints, and project-context rules. Questions carry priority (blocker/high/medium/low), category, source, related IDs, reason, and exact source quotations. Duplicate questions are removed and questions already answered by the source are skipped. A copy-ready `plainText` string is included.
+
+### Files created
+- `src/domains/clarification.ts` — `ClarificationQuestion`, `QuestionnaireResult`, Zod schemas, priority ordering
+- `src/modules/intelligence/questions.ts` — `QuestionGenerator` with deterministic question generation
+- `test/unit/questions.test.ts` — 14 unit tests covering all acceptance criteria cases
+
+### Files modified
+- `src/domains/classification.ts` — Added `questionnaire` to `ClassificationResult` schema
+- `src/modules/intelligence/analysis.ts` — Integrated question generation into `analyze()`
+- `src/app/api/analyze/route.ts` — Passes `questionnaire` through in API response
+
+### Acceptance criteria verified
+- Missing-decision detector uses semantic missing decisions + deterministic project-context rules
+- Detects unspecified decisions: scope, deadlines, budget, content ownership, technical dependencies, acceptance criteria, feature-specific choices
+- Avoids generic irrelevant questions (payment gateways only when payments mentioned, ownership only when deliverable present)
+- Generates specific clarification questions for unclear requirements, missing decisions, conflict hints
+- Assigns priorities: blocker (contradictions), high (scope/budget/deadline), medium (ownership/acceptance/feature), low (optional)
+- Links each question to originating requirement/missing-decision/conflict via relatedIds
+- Includes concise reason for each question
+- Deduplicates equivalent questions, skips questions already answered by source
+- Preserves exact source evidence; missing decisions have null quotations
+- Extends analysis API response with validated questionnaire data without breaking existing consumers
+- Generates copy-ready plain-text questionnaire output
+- Preserves degraded-mode behavior
+
+### Final check
+| Check | Observed result |
+|-------|-----------------|
+| `npm run lint` | Exit 0, no diagnostics |
+| `npm run typecheck` | Exit 0, `tsc --noEmit` |
+| `npm run test` | 14 files passed, 184 tests passed |
+| `npm run build` | Compiled successfully, static generation 7/7, analyze route dynamic |
+| `npm run test:e2e` | 6 Chromium tests passed |
+
+No Phase 4 blockers remain.
