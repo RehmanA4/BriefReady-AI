@@ -54,3 +54,25 @@ The original generated JSON schema returned HTTP 400. NVIDIA accepted the simple
 Case A captured payments, the ₹25,000 maximum and client logo ownership. It marked ASAP ambiguous and classified the deliverable containing “modern” as explicit. Case B preserved five and ten pages as separate candidates, retained the prohibition on online payments, and captured client ownership of images. Case C retained SMS as conditional on budget, surfaced the budget condition separately, and marked “simple” and “soon” as ambiguous. Missing decisions were separate and candidates remained unconfirmed in all three API responses.
 
 Final verification exited successfully for `npm run lint`, `npm run typecheck`, `npm run test` (68 passed), `npm run build` (compiled in 2.2 seconds, static generation 6/6), `npm run test:e2e` (4 passed), and `npm run ai:smoke` (1 real-provider test passed). The credential was absent from 13 browser assets, production server logs, and the sampled extraction responses. No Phase 1 integration blocker remains. The adjective handling observed in Case A remains a model-quality limitation.
+
+## Phase 2 — deterministic and hybrid extraction
+
+**Verdict: PASS.** The final checks below and the bounded live integration run verified the Phase 2 MVP.
+
+The verified Phase 1.1 checkpoint is `51dc3cf`. Phase 2 began as three modified tracked files and 19 untracked source, fixture, and test files, with no staged changes. The initial unit run passed 137 tests. The initial type check failed with nine diagnostics covering imports, unsupported Chrono-node calls, and a nullable test value.
+
+The rescue retained the existing phase boundaries and rule families. It corrected Chrono-node reference handling, numeric parsing, clause-scoped context, and evidence anchoring. A merged candidate carries the model quotation's complete UTF-16 span and both provenance IDs. Conflicting values are preserved and comparable values can receive review links. The hybrid API reports safe provider metadata on success and explicitly labels deterministic-only results when semantic inference is unavailable. The original request route still defaults to semantic extraction.
+
+Deferred MVP scope includes browser execution, complex currency expressions and conversion, compound written numbers, exhaustive or locale-dependent dates, deep negation and conditional parsing, repeated-quotation disambiguation, advanced semantic deduplication, automatic rule-derived missing decisions, and conflict resolution. An incomplete date does not become a normalized deadline. Disagreement links remain review hints.
+
+One authenticated request through the production hybrid route returned HTTP 200 from the app and NVIDIA in 9,173 ms. NVIDIA reported `private/nvidia/nemotron-3.5-super-120b-a12b`. The route combined nine semantic and eleven deterministic candidates into 16 candidates with 16 exact UTF-16 spans, four merges, one disagreement hint, and two separate missing decisions. The probe verified commerce, payment prohibition, page counts, the budget cap, negated budget, conditional SMS, and emoji offsets. Its ASAP check required the unmerged rule category and did not pass. Follow-up code review found that a merged timeline could also inherit a model value in place of an unset deterministic date. The final regression verifies that the date stays unset while the model proposal and both sources remain visible. The live limit was one request, so the last correction was verified offline.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Exit 0, no diagnostics |
+| `npm run typecheck` | Exit 0 |
+| `npm run test` | 11 files passed, 145 tests passed |
+| `npm run build` | Compiled in 2.6 seconds, static generation 6/6, extraction route dynamic |
+| `npm run test:e2e` | 5 Chromium tests passed in 10.5 seconds |
+
+No Phase 2 MVP blockers remain.

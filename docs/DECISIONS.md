@@ -194,3 +194,11 @@ The primary extraction model is `nvidia/nemotron-3.5-super-vl-120b-a12b` through
 The hosted endpoint returned HTTP 400 for the generated application schema and HTTP 200 for a simpler schema restricting structured values to scalars or null. The adapter sends the simpler native schema, then validates final message content against the full application Zod contract. Explicit `AI_NVIDIA_JSON_MODE=prompt` omits the native schema and retains the same validation. Both modes ignore separate reasoning text.
 
 The requested and returned model identifiers are recorded separately because the NVIDIA service returned `private/nvidia/nemotron-3.5-super-120b-a12b` for the configured public model ID. Diagnostics expose upstream HTTP status and fixed failure categories without upstream error messages or raw responses.
+
+### 23. Phase 2 hybrid extraction rescue
+
+The semantic endpoint keeps its default behavior. Clients opt into hybrid mode with `?mode=hybrid` and the existing request body. Server-side rules use regular expressions and the existing Chrono-node dependency. They normalize explicit dates and basic durations, preserve incomplete dates and vague time expressions, and use local clause boundaries for negation and conditional hints.
+
+Reconciliation matches on source location and category. It merges only one compatible deterministic rule with a uniquely anchored model quotation. Differing values, ambiguous matches, and unrelated candidates remain independent. Review links flag differing same-unit values with comparable operators and do not resolve contradictions. Hybrid mode limits deterministic output to 250 candidates and links to eight per candidate.
+
+Deferred work includes browser-side execution, compound written counts, complex and mixed-currency amounts, conversion and rate expressions, exhaustive calendar and locale parsing, syntactic negation and conditional scope, choosing a specific occurrence of a repeated quote, advanced semantic deduplication, and conflict resolution. The MVP does not infer missing decisions from rule candidates.

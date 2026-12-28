@@ -38,6 +38,8 @@ During Phase 1, Codex reviewed both adapters against provider documentation, cor
 
 During Phase 1.1, Codex integrated the selected hosted NVIDIA model into the OpenAI-compatible adapter, tested the supported native schema shape, and added safe upstream diagnostics and regression cases. The live verification sent synthetic text only. The NVIDIA credential was loaded from the ignored environment file, and the implementation status records the observed live results.
 
+OpenCode drafted Phase 2's deterministic extractors, hybrid pipeline, route opt-in, and tests. Codex diagnosed the build failures, corrected numeric parsing and evidence anchoring, simplified reconciliation and degradation handling, and added end-to-end and unit regression coverage. Verification results and the synthetic live run are recorded in the implementation status.
+
 ## Reused Components
 
 | Component | Source | Modifications |
@@ -66,6 +68,6 @@ During Phase 1.1, Codex integrated the selected hosted NVIDIA model into the Ope
 - Domain schemas enforce quotation/span consistency. Exact text and source bounds are checked by a separate helper when the original text is available.
 - The extraction prompt instructs the model NOT to calculate character offsets — offsets are computed programmatically.
 - Mock provider is disabled in production — no silent fallback to fake analysis.
-- Round 3 flagship improvements not implemented (Phase 1 only).
+- Implementation stops at Phase 2.
 - No external databases, authentication, Docker, Kubernetes, microservices, or vector databases.
 - Existing `docs/hackthefuture last.pdf` preserved.

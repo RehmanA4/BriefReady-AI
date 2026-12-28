@@ -37,3 +37,19 @@ test("extraction rejects malformed JSON before invoking AI", async ({ request })
   expect(response.status()).toBe(400);
   expect(await response.json()).toEqual({ error: "Invalid JSON request body" });
 });
+
+test("hybrid extraction explicitly degrades to exact deterministic evidence without credentials", async ({ request }) => {
+  const sourceText = "🚀 Build a modern website with five pages. Maximum budget is ₹25,000. Deliver ASAP.";
+  const response = await request.post("/api/extract?mode=hybrid", { data: { sourceText } });
+  expect(response.status()).toBe(200);
+  const result = await response.json();
+  expect(result.metadata).toMatchObject({
+    mode: "degraded-deterministic-only", degradedMode: true, semanticFailure: { code: "missing_configuration" },
+  });
+  expect(result.candidates).toContainEqual(expect.objectContaining({
+    quotation: "₹25,000", normalizedValue: 25000, provenance: "deterministic-only",
+  }));
+  for (const { start, end, quotation } of result.candidates) {
+    expect(sourceText.slice(start, end)).toBe(quotation);
+  }
+});

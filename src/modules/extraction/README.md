@@ -1,3 +1,3 @@
 # Hybrid extraction
 
-Phase 1 implements server-side semantic candidates using a versioned system prompt and a shared extraction contract. The API validates output shape and checks quotation text against the original request. Browser-side deterministic extraction and reconciliation remain future work.
+The semantic service uses the existing AI provider and verifies model quotations against the source. Hybrid mode adds server-side deterministic extraction and reconciles compatible evidence without assigning a requirement classification. Send the existing JSON body to `POST /api/extract?mode=hybrid` to use it.

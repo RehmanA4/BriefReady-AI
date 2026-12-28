@@ -86,6 +86,8 @@ The route streams up to 50,000 request bytes and returns `400` for invalid JSON 
 
 Run `npm run ai:smoke` with a live provider and credentials in the environment or `.env.local`. The smoke test sends only synthetic text and reports upstream status, model identifiers, latency, JSON mode, and quotation counts. With no live provider credentials, the command reports a skipped check. The standard unit suite uses simulated responses.
 
+Phase 2 hybrid extraction is available at `POST /api/extract?mode=hybrid` with the same `sourceText` body. It adds deterministic candidates, evidence offsets, and provenance. A provider failure returns a labeled deterministic-only result. Calling the route without a mode retains semantic extraction.
+
 The NVIDIA request is non-streaming and sets `chat_template_kwargs.enable_thinking=false`. The adapter reads extraction JSON from the final message content. It records only whether a separate reasoning field was populated. A successful extraction response includes upstream HTTP status and the provider-reported model when available. A failed response can include upstream status and a fixed output issue such as `truncated` or `malformed_json`.
 
 ## Verification

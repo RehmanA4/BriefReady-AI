@@ -12,7 +12,7 @@ The codebase is organised into clearly separated presentation, API, and domain m
 src/
   app/                          # Presentation layer (Next.js App Router)
     api/health/route.ts         # Health API endpoint (server-only)
-    api/extract/route.ts        # Semantic extraction API endpoint (server-only, Phase 1)
+    api/extract/route.ts        # Semantic and hybrid extraction (server-only)
     layout.tsx                  # Root layout
     page.tsx                    # Homepage
     globals.css                 # Global styles (Tailwind v4)
@@ -31,10 +31,13 @@ src/
     schemas.ts                  # Zod validation schemas
     offsets.ts                  # UTF-16 offset conventions
     extraction.ts               # Semantic extraction Zod schema (Phase 1)
+    deterministic.ts           # Deterministic candidate schema and evidence checks
   modules/                      # Modular architecture
-    extraction/                 # Hybrid extraction + semantic AI extraction (Phase 1)
+    extraction/
       prompt.ts                 # Versioned extraction prompt
       service.ts                # Extraction service orchestration
+      deterministic/            # Currency, quantity, timeline, and context rules
+      hybrid/                   # Candidate reconciliation and provider integration
     validation/                 # Validation and reconciliation
     intelligence/               # Requirement intelligence
     review/                     # Human review and resolution
@@ -59,11 +62,13 @@ Next.js App Router pages, layouts, and React components. UI primitives live in `
 
 Server-only API routes.
 - `GET /api/health` — service status check
-- `POST /api/extract` — semantic extraction of client requests into requirement candidates (Phase 1)
+- `POST /api/extract` returns Phase 1 semantic candidates by default. `POST /api/extract?mode=hybrid` adds deterministic candidates and reconciliation. Both accept the same JSON body with `sourceText`.
 
 ### Hybrid Extraction (`src/modules/extraction/`)
 
-Browser + server module for extracting requirements from pasted client requests. Phase 1 adds the semantic AI extraction layer on the server side.
+Phase 2 runs the deterministic rules and existing semantic service on the server against the same immutable text. An exact, uniquely anchored semantic quotation can merge with one compatible deterministic rule of the corresponding category. The result retains both provenance IDs, the model's interpretation fields, and the rule's structured value. Conflicting values remain separate, with bounded review links for comparable values. Missing decisions stay separate and sourced to semantic extraction.
+
+Hybrid responses identify successful live inference through the semantic provider metadata. A provider failure or an explicitly enabled development mock yields a labeled `degraded-deterministic-only` response with rule evidence and no inferred missing decisions. Invalid requests and internal failures retain the API's error handling.
 
 ### Validation and Reconciliation (`src/modules/validation/`)
 
@@ -126,7 +131,7 @@ All offsets are JavaScript string indices (UTF-16 code units), consistent with `
 - Each surrogate is one code unit, so an emoji such as 😀 occupies two UTF-16 code units.
 - `start === end` denotes an empty span (caret position).
 
-The extraction layer checks whether each quoted substring occurs verbatim. Evidence offsets and repeated-quotation reconciliation belong to later phases.
+Deterministic offsets come from parser matches. Semantic offsets are attached in hybrid mode only when a quotation matches one unique occurrence. A repeated exact quotation retains its text with null offsets. Every populated span slices to the corresponding quotation, including after emoji or other multicode-unit characters.
 
 ## Environment Configuration
 
@@ -136,7 +141,7 @@ See `.env.example` for required and optional variables. AI credentials are valid
 
 ## Semantic Extraction Boundary
 
-The extraction API produces semantic candidates for human review. It discards model-supplied IDs and classification fields and assigns candidate IDs on the server. Confirmation, classification, and evidence reconciliation belong to later phases.
+The extraction API produces candidates for human review. It discards model-supplied IDs and classification fields and assigns candidate IDs on the server. Requirement classification, confirmation, and conflict resolution belong to later phases.
 
 The prompt is sent in the system channel and the original request separately in the user channel. The service validates the provider envelope and generated JSON before returning candidates. Role separation reduces prompt injection risk. The model can still misinterpret source text, so exact quotation matching does not establish semantic correctness.
 
