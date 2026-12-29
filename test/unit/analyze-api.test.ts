@@ -115,6 +115,67 @@ describe("POST /api/analyze integration", () => {
     expect(response.status).toBe(400);
   });
 
+  it.each(["request_timeout", "invalid_structured_output"])("labels %s as deterministic degradation", async (code) => {
+    vi.stubEnv("AI_TIMEOUT_MS", "100");
+    const cancel = vi.fn();
+    fetchMock.mockResolvedValueOnce(code === "request_timeout"
+      ? new Response(new ReadableStream({ cancel }))
+      : wrap("{malformed"));
+    const response = await POST(new Request("http://127.0.0.1/api/analyze?mode=hybrid", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceText: "🚀 Build a website with five pages. Deliver ASAP." }),
+    }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.metadata).toMatchObject({
+      mode: "degraded-deterministic-only", degradedMode: true, semanticFailure: { code },
+    });
+    expect(result.requirements.length).toBeGreaterThan(0);
+    expect(result.requirements.every((row: { provenance: string }) => row.provenance === "deterministic-only")).toBe(true);
+    expect(result.questionnaire.metadata.degradedMode).toBe(true);
+    expect(result.questionnaire.plainText).toContain("Limited analysis");
+    expect(fetchMock).toHaveBeenCalledOnce();
+    if (code === "request_timeout") expect(cancel).toHaveBeenCalledOnce();
+  });
+
+  it("rejects a multibyte body over the byte limit before invoking the provider", async () => {
+    const response = await POST(new Request("http://127.0.0.1/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sourceText: "🚀".repeat(12_500) }),
+    }));
+    expect(response.status).toBe(413);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps an asserted spending cap separate from a rejected amount and deduplicates missing decisions", async () => {
+    const sourceText = "🚀 Our budget is not ₹50,000. We can spend a maximum of ₹20,000. The client will provide all images.";
+    const decision = { decision: "Delivery date", whyRequired: "To schedule work.", suggestedQuestion: null };
+    fetchMock.mockResolvedValueOnce(wrap(JSON.stringify({
+      candidates: [{
+        category: "stakeholder-responsibility", description: "The client will provide all images",
+        quotation: "The client will provide all images", explicitness: "explicit",
+        structuredValue: null, ambiguityExplanation: null, suggestedClarification: null,
+      }],
+      missingDecisions: [decision, { ...decision, decision: "DELIVERY  DATE" },
+        { ...decision, decision: "What will be the final budget for the portfolio website?" }],
+    })));
+    const response = await POST(new Request("http://127.0.0.1/api/analyze?mode=hybrid", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceText }),
+    }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.requirements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotation: "₹50,000", classification: "unclear", context: "negated" }),
+      expect.objectContaining({ quotation: "₹20,000", classification: "confirmed", operator: "maximum" }),
+      expect.objectContaining({ quotation: "The client will provide all images", classification: "confirmed" }),
+    ]));
+    expect(result.missingDecisions).toHaveLength(1);
+    expect(result.metadata.missingCount).toBe(1);
+    for (const { quotation, start, end } of result.requirements) {
+      expect(sourceText.slice(start, end)).toBe(quotation);
+    }
+  });
+
   it("works in semantic mode too", async () => {
     fetchMock.mockResolvedValueOnce(wrap(validResult));
     const response = await POST(new Request("http://127.0.0.1/api/analyze?mode=semantic", {
@@ -125,6 +186,34 @@ describe("POST /api/analyze integration", () => {
     expect(json.requirements).toBeDefined();
     expect(json.metadata.mode).toBe("semantic");
     expect(json.requirements.every((item: { provenance: string }) => item.provenance === "semantic-only")).toBe(true);
+  });
+
+  it("preserves independent deliverables and merges duplicate SMS questions from overlapping provider evidence", async () => {
+    const sourceText = "Build a modern e-commerce website with five pages. It should have ten separate pages. Add SMS notifications only if the budget permits. Make the interface simple.";
+    const candidates = [
+      { category: "quantity", description: "Five pages", quotation: "Build a modern e-commerce website with five pages", structuredValue: 5 },
+      { category: "quantity", description: "Ten pages", quotation: "It should have ten separate pages", structuredValue: 10 },
+      { category: "functional-feature", description: "SMS", quotation: "Add SMS notifications only if the budget permits", structuredValue: null },
+      { category: "deliverable", description: "Entire scope", quotation: sourceText, structuredValue: null },
+    ].map((candidate) => ({ ...candidate, explicitness: "explicit" }));
+    fetchMock.mockResolvedValueOnce(wrap(JSON.stringify({ candidates, missingDecisions: [] })));
+    const response = await POST(new Request("http://127.0.0.1/api/analyze?mode=hybrid", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceText }),
+    }));
+    expect(response.status).toBe(200);
+    const result = await response.json();
+    expect(result.requirements).toEqual(expect.arrayContaining([
+      expect.objectContaining({ quotation: "e-commerce website", classification: "confirmed", conflictStatus: null }),
+      expect.objectContaining({ quotation: "modern", classification: "unclear", conflictStatus: null }),
+      expect.objectContaining({ normalizedValue: 5, conflictStatus: "open" }),
+      expect.objectContaining({ normalizedValue: 10, conflictStatus: "open" }),
+    ]));
+    expect(result.questionnaire.questions.filter(({ question }: { question: string }) => question.includes("allocated to SMS"))).toHaveLength(1);
+    const { generateBrief } = await import("@/modules/generation/brief");
+    const brief = generateBrief(result, sourceText);
+    expect(brief.deliverables.map(({ text }) => text)).toEqual(["e-commerce website"]);
+    expect(brief.sections.find(({ heading }) => heading === "Conditional Requirements")?.items.map(({ text }) => text))
+      .toEqual(["Add SMS notifications only if the budget permits"]);
   });
 
   it("propagates degraded mode when semantic provider fails", async () => {
@@ -180,11 +269,41 @@ describe("POST /api/analyze integration", () => {
     expect(body.missingDecisions).toEqual([expect.objectContaining({
       classification: "missing", quotation: null, start: null, end: null, reviewStatus: "pending",
     })]);
+    const questionnaire = body.questionnaire;
+    expect(questionnaire.questions[0]).toMatchObject({ priority: "blocker", source: "conflict-hint" });
+    expect(questionnaire.questions[0].question).toContain("5 or 10");
+    expect(questionnaire.metadata.blockerCount).toBe(1);
+    const gateway = questionnaire.questions.find((q: { question: string }) => q.question.includes("payment gateway"));
+    expect(gateway).toMatchObject({ priority: "high", quotation: "online payments" });
+    expect(gateway.relatedIds).toContain(body.missingDecisions[0].id);
+    expect(questionnaire.questions.filter((q: { category: string }) => q.category === "deadline")).toHaveLength(1);
+    expect(questionnaire.questions.some((q: { category: string }) => q.category === "budget")).toBe(false);
+    expect(questionnaire.plainText).not.toMatch(/Stripe|supply the logo/);
+    for (const { quotation, start, end, relatedIds } of questionnaire.questions) {
+      if (quotation !== null) expect(proposal.slice(start, end)).toBe(quotation);
+      for (const id of relatedIds) {
+        expect([...body.requirements, ...body.missingDecisions].some((item) => item.id === id)).toBe(true);
+      }
+    }
+  });
+
+  it("emits no clarification for a fully specified request even with stale model suggestions", async () => {
+    const sourceText = "Build an e-commerce website with five pages: Home, Products, Checkout, About, and Contact. Include online payments via Stripe. Deliver by January 15, 2027. Maximum project budget: ₹25,000. The client will provide the logo, product images and descriptions. Acceptance criteria: all five pages load and the Stripe sandbox successfully completes one checkout.";
+    const missingDecisions = ["Payment gateway", "Delivery deadline", "Project budget", "Logo supplier", "Product images and content", "Acceptance criteria", "Page structure"]
+      .map((decision) => ({ decision, whyRequired: "Candidate from the model", suggestedQuestion: "Please supply this answer." }));
+    fetchMock.mockResolvedValueOnce(wrap(JSON.stringify({ candidates: [], missingDecisions })));
+    const response = await POST(new Request("http://127.0.0.1/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceText }),
+    }));
+    expect(response.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    const body = await response.json();
+    expect(body.questionnaire).toMatchObject({ questions: [], plainText: "No clarification questions.", metadata: { totalQuestions: 0, degradedMode: false } });
   });
 
   it("shares the extraction admission limit with the analysis route", async () => {
     const limit = await import("@/server/extraction-limit");
-    const slots = Array.from({ length: 4 }, () => limit.takeExtractionSlot());
+    const slots = Array.from({ length: 4 }, () => limit.takeExtractionSlot(new Request("http://127.0.0.1")));
     try {
       const response = await POST(new Request("http://127.0.0.1/api/analyze", {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceText: source }),

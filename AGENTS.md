@@ -26,7 +26,8 @@ BriefReady AI is an evidence-grounded requirements engineering platform for Hack
 **Phase 1:** Semantic AI extraction layer — provider abstraction, extraction API, validation. (Complete)
 **Phase 2:** Deterministic and hybrid extraction — rule-based extractors, reconciliation, hybrid API. (Complete)
 **Phase 3:** Evidence verification and requirement classification — `POST /api/analyze`, confirmed/unclear/missing classification. (Complete)
-**Phase 4 (current):** Missing-decision detection and prioritized client clarification questions — `POST /api/analyze` questionnaire. Do NOT implement Round 3 flagship improvements.
+**Phase 4:** Missing-decision detection and prioritized client clarification questions — `POST /api/analyze` questionnaire. (Complete)
+**Phase 5A (current):** Main frontend workspace and analysis API integration — `POST /api/analyze` frontend. Do NOT implement Round 3 flagship improvements.
 
 **Team:** the AI MAN
 **Participant:** Mohammad Abdul Rehman

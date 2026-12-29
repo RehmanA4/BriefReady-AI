@@ -8,6 +8,7 @@ import {
 } from "@/domains/extraction";
 import { matchesSourceQuotation } from "@/domains/offsets";
 import { AiProviderError } from "@/server/ai/provider";
+import { rejectServerCredentials } from "@/server/credential-boundary";
 import { selectProvider } from "@/server/ai/registry";
 import { EXTRACTION_PROMPT_VERSION } from "./prompt";
 
@@ -17,6 +18,7 @@ export class ExtractionService {
       throw new TypeError("Invalid extraction source text");
     }
 
+    rejectServerCredentials(sourceText);
     const provider = selectProvider();
     const { output, upstream } = await provider.extract(sourceText, signal);
     const validated = ExtractionResponseSchema.safeParse(output);
@@ -55,10 +57,7 @@ export class ExtractionService {
         ...(upstream ? { upstream } : {}),
       },
     };
-    const apiKey = process.env.AI_API_KEY?.trim();
-    if (apiKey && JSON.stringify(result).includes(JSON.stringify(apiKey).slice(1, -1))) {
-      throw new AiProviderError("invalid_structured_output");
-    }
+    rejectServerCredentials(result);
     return result;
   }
 }

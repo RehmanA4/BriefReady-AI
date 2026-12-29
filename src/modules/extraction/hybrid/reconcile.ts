@@ -158,7 +158,7 @@ export function reconcileCandidates(semantic: SemanticResult, deterministic: Det
   const seen = new Set<string>();
   const missingDecisions: HybridMissingDecision[] = [];
   for (const item of semantic.missingDecisions) {
-    const key = item.decision.trim().toLowerCase();
+    const key = item.decision.trim().replace(/\s+/g, " ").toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);
     missingDecisions.push({ ...item, source: "semantic" });

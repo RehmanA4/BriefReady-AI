@@ -208,3 +208,23 @@ Deferred work includes browser-side execution, compound written counts, complex 
 An exact UTF-16 anchor establishes traceability. Confirmation uses a small set of literal source rules for explicit website or application requests, online payments, client-supplied assets, and explicit budget caps. The displayed confirmed statement uses the independently verified wording and value. An added model description or interpretation is recorded separately as unverified. Vague wording and disputed quantities remain visible for review.
 
 Analysis reuses the shared classification, evidence, conflict, and review types. Missing decisions are labeled separately and have null evidence. The existing extraction responses are preserved, and the new analysis route shares the existing in-process provider admission limit.
+
+### 25. Phase 4 questionnaire decisions
+
+Questionnaire generation uses source rules and the existing analysis output. A model suggestion can link to a recognized, unanswered topic. Copy-ready wording comes from bounded templates. One blocker names the competing values in each linked conflict group. Conditional questions ask about unresolved human approval or budget thresholds. Technical payment questions require an asserted payment feature.
+
+The additive response retains existing requirements, missing decisions, and analysis metadata. Missing decisions gain response-local IDs for traceability. Questions recheck exact quotations and offsets, and the copied questionnaire displays a limitation when analysis is degraded. Topic matching, answer recognition, and conditional parsing are intentionally limited to the supported MVP patterns.
+
+### 26. Phase 6A local workspace
+
+Saving is off when there is no workspace record. Opt-in creates one device-local record in the existing Dexie database. The record version controls compatibility, and the saved editor text and analysis source must match exactly before any analysis is restored. The browser validates evidence spans, the generated draft, and checklist membership independently of the API response validation.
+
+Delete and disable remove only the saved workspace record, leaving the current tab's contents available. Clear also removes the in-memory workspace. Deletion invalidates the save session so another tab cannot recreate the deleted record with an older autosave. Concurrent edits within one active save session use the last successful write. IndexedDB failures are reported in the workspace, which remains usable for analysis.
+
+### 27. Phase 6B provider quotas and browser security
+
+The routes share one admission boundary and reserve request quota after body validation. A separate reservation in the provider transport accounts for each outbound attempt, including retries. The process limiter protects body reads and analysis work on each instance. Vercel WAF provides the planned edge client limit. Upstash stores only shared daily counters and uses an atomic script. Vercel inference fails closed without shared enforcement when the system environment variables are exposed.
+
+Production HTML uses a per-request nonce and dynamic rendering. This removes the static shell so Next.js can attach the nonce to hydration scripts. Browser origin enforcement compares against the actual request host and does not use forwarded host headers or replace rate limiting. HTTPS and HSTS remain at Vercel's edge.
+
+No service was provisioned. Any public trial requires verified provider entitlement and the pending hosting steps in [Security](./SECURITY.md).

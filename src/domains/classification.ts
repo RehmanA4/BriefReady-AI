@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 import type { ConflictStatus, EvidenceStrength, RequirementClassification, ReviewStatus } from "./types";
 import { QuestionnaireResultSchema } from "./clarification";
 
@@ -36,6 +36,7 @@ export const ClassifiedRequirementSchema = z.object({
 }, "Invalid classification evidence or unresolved conflict");
 
 const MissingDecisionSchema = z.object({
+  id: z.uuid().optional(),
   decision: z.string().trim().min(1).max(1_000),
   whyRequired: z.string().trim().min(1).max(1_000),
   suggestedQuestion: z.string().nullable(),
@@ -70,6 +71,11 @@ export const ClassificationResultSchema = z.object({
 
 export type ClassifiedRequirement = z.infer<typeof ClassifiedRequirementSchema>;
 export type ClassificationResult = z.infer<typeof ClassificationResultSchema>;
+export const AnalysisResponseSchema = ClassificationResultSchema.extend({
+  metadata: ClassificationResultSchema.shape.metadata.omit({ sourceMode: true }).extend({
+    mode: ClassificationResultSchema.shape.metadata.shape.sourceMode,
+  }),
+});
 export type ClassifiedRequirementInput = z.input<typeof ClassifiedRequirementSchema>;
 export type ClassificationResultInput = z.input<typeof ClassificationResultSchema>;
 export type MissingDecisionInput = z.input<typeof MissingDecisionSchema>;

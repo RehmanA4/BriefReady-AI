@@ -55,3 +55,33 @@ export function getAiEnv() {
     AI_NVIDIA_JSON_MODE: optionalSetting(process.env.AI_NVIDIA_JSON_MODE),
   });
 }
+
+const apiEnvSchema = z.object({
+  API_QUOTA_BACKEND: z.enum(["memory", "upstash"]).default("memory"),
+  API_CLIENT_REQUESTS_PER_MINUTE: boundedInteger(1, 10_000, "10"),
+  API_PROCESS_REQUESTS_PER_MINUTE: boundedInteger(1, 10_000, "30"),
+  API_PROCESS_CONCURRENCY: boundedInteger(1, 32, "4"),
+  API_DAILY_REQUEST_LIMIT: boundedInteger(1, 100_000, "250"),
+  AI_DAILY_ATTEMPT_LIMIT: boundedInteger(1, 100_000, "300"),
+  API_QUOTA_NAMESPACE: z.string().regex(/^[a-zA-Z0-9_-]{1,56}$/).default("briefready"),
+  UPSTASH_REDIS_REST_URL: z.url().refine((value) => {
+    const url = new URL(value);
+    return url.protocol === "https:" && url.hostname.endsWith(".upstash.io") && url.pathname === "/" &&
+      !url.username && !url.password && !url.port && !url.search && !url.hash;
+  }).optional(),
+  UPSTASH_REDIS_REST_TOKEN: z.string().min(1).max(4096).regex(/^[\x21-\x7E]+$/).optional(),
+});
+
+export function getApiEnv() {
+  return apiEnvSchema.safeParse({
+    API_QUOTA_BACKEND: optionalSetting(process.env.API_QUOTA_BACKEND),
+    API_CLIENT_REQUESTS_PER_MINUTE: optionalSetting(process.env.API_CLIENT_REQUESTS_PER_MINUTE),
+    API_PROCESS_REQUESTS_PER_MINUTE: optionalSetting(process.env.API_PROCESS_REQUESTS_PER_MINUTE),
+    API_PROCESS_CONCURRENCY: optionalSetting(process.env.API_PROCESS_CONCURRENCY),
+    API_DAILY_REQUEST_LIMIT: optionalSetting(process.env.API_DAILY_REQUEST_LIMIT),
+    AI_DAILY_ATTEMPT_LIMIT: optionalSetting(process.env.AI_DAILY_ATTEMPT_LIMIT),
+    API_QUOTA_NAMESPACE: optionalSetting(process.env.API_QUOTA_NAMESPACE),
+    UPSTASH_REDIS_REST_URL: optionalSetting(process.env.UPSTASH_REDIS_REST_URL),
+    UPSTASH_REDIS_REST_TOKEN: optionalSetting(process.env.UPSTASH_REDIS_REST_TOKEN),
+  });
+}

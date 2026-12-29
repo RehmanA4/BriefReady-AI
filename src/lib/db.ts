@@ -29,6 +29,7 @@ export class BriefReadyDB extends Dexie {
   projects!: Table<BriefProject, string>;
   versions!: Table<BriefVersion, string>;
   audits!: Table<AuditEvent, string>;
+  workspace!: Table<{ id: string } & Record<string, unknown>, string>;
 
   constructor() {
     super("BriefReadyDB");
@@ -37,6 +38,7 @@ export class BriefReadyDB extends Dexie {
       versions: "id, projectId, version, createdAt",
       audits: "id, projectId, action, createdAt",
     });
+    this.version(2).stores({ workspace: "id" });
   }
 }
 

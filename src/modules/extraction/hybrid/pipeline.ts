@@ -2,6 +2,7 @@ import "server-only";
 
 import { ExtractionRequestSchema, MAX_SOURCE_BYTES } from "@/domains/extraction";
 import { AiProviderError } from "@/server/ai/provider";
+import { rejectServerCredentials } from "@/server/credential-boundary";
 import { DeterministicExtractionEngine } from "@/modules/extraction/deterministic/engine";
 import { ExtractionService } from "@/modules/extraction/service";
 import { reconcileCandidates, type HybridExtractionResult } from "./reconcile";
@@ -15,13 +16,13 @@ export class HybridExtractionPipeline {
     if (!ExtractionRequestSchema.safeParse({ sourceText }).success || Buffer.byteLength(sourceText) > MAX_SOURCE_BYTES) {
       throw new TypeError("Invalid extraction source text");
     }
-    const apiKey = process.env.AI_API_KEY?.trim();
-    if (apiKey && sourceText.includes(apiKey)) throw new AiProviderError("invalid_structured_output");
+    rejectServerCredentials(sourceText);
 
     const semantic = this.semanticService.extract(sourceText, signal).then(
       (result) => ({ result, error: undefined, duration: performance.now() - started }),
       (error: unknown) => {
-        if (!(error instanceof AiProviderError) || signal?.aborted) throw error;
+        if (!(error instanceof AiProviderError) || signal?.aborted ||
+            error.code === "protection_unavailable" || error.code === "provider_budget_exhausted") throw error;
         return { result: undefined, error, duration: performance.now() - started };
       },
     );

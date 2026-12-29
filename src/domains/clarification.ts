@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export type QuestionPriority = "blocker" | "high" | "medium" | "low";
 
@@ -70,7 +70,10 @@ export const ClarificationQuestionSchema = z.object({
   quotation: z.string().nullable(),
   start: z.number().int().nonnegative().nullable(),
   end: z.number().int().nonnegative().nullable(),
-});
+}).refine(({ quotation, start, end }) => quotation === null
+  ? start === null && end === null
+  : start !== null && end !== null && end > start && end - start === quotation.length,
+"Quotation and UTF-16 offsets must describe the same span");
 
 export const QuestionnaireResultSchema = z.object({
   questions: z.array(ClarificationQuestionSchema),

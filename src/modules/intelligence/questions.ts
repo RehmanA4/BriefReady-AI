@@ -1,352 +1,184 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
+import { matchesSourceQuotation } from "@/domains/offsets";
 import type { ClassificationResult, ClassifiedRequirement } from "@/domains/classification";
 import {
-  ClarificationQuestion,
-  QuestionnaireResult,
-  QuestionnaireResultSchema,
-  QuestionCategory,
-  QuestionPriority,
-  priorityOrder,
+  QuestionnaireResultSchema, priorityOrder, type ClarificationQuestion, type QuestionnaireResult,
 } from "@/domains/clarification";
-import type { HybridMissingDecision } from "@/modules/extraction/hybrid/reconcile";
+import { sourceClause } from "@/modules/extraction/deterministic/context";
+import { isAsserted, sourceContext, type Anchor } from "./source-facts";
+import { anchors, questionContext } from "./question-context";
 
-const VAGUE_TERMS = [
-  "modern", "simple", "user-friendly", "fast", "scalable", "secure",
-  "professional", "responsive", "affordable", "high quality",
-  "ASAP", "soon", "urgently",
-];
+type Analysis = Pick<ClassificationResult, "requirements" | "missingDecisions" | "metadata">;
+type QuestionDraft = Pick<ClarificationQuestion, "category" | "question" | "priority" | "reason" | "source">;
 
-function normalized(text: string): string {
-  return text.toLowerCase().replace(/\s+/g, " ").trim();
+const plans = {
+  gateway: { category: "technical", priority: "high", question: "Which payment gateway should handle online payments?", reason: "The requested payment integration needs a provider." },
+  deadline: { category: "deadline", priority: "high", question: "What is the delivery deadline?", reason: "The delivery date is unspecified." },
+  budget: { category: "budget", priority: "high", question: "What is the maximum project budget?", reason: "A project budget cap is unspecified." },
+  design: { category: "feature", priority: "medium", question: "What should a modern design look like? Please share a reference or style guide.", reason: "The requested design style is open to interpretation." },
+  content: { category: "ownership", priority: "medium", question: "Who will supply the product images and descriptions?", reason: "Responsibility for the requested store content is unspecified." },
+  logo: { category: "ownership", priority: "medium", question: "Who will supply the logo?", reason: "The source mentions a logo without identifying its supplier." },
+  acceptance: { category: "acceptance", priority: "medium", question: "What must the deliverable demonstrate for you to accept it?", reason: "Acceptance checks are unspecified." },
+  pages: { category: "scope", priority: "medium", question: "Which pages should the website include?", reason: "The source gives a page count without identifying the pages." },
+} satisfies Record<string, Omit<QuestionDraft, "source">>;
+
+type Topic = keyof typeof plans;
+
+function decisionTopic(decision: string): Topic | null {
+  if (/\b(?:gateway|processor|payment provider|payment integration)\b/i.test(decision)) return "gateway";
+  if (/\b(?:deadline|timeline|delivery date|target date|delivery schedule)\b/i.test(decision)) return "deadline";
+  if (/\b(?:budget|cost cap|spending limit)\b/i.test(decision)) return "budget";
+  if (/\b(?:design|style|references|modern)\b/i.test(decision)) return "design";
+  if (/\b(?:logo|branding assets?)\b/i.test(decision)) return "logo";
+  if (/\b(?:content|images|descriptions|photos|assets)\b/i.test(decision)) return "content";
+  if (/\b(?:acceptance|sign[- ]?off|definition of done)\b/i.test(decision)) return "acceptance";
+  if (/\b(?:page structure|page list|which pages|required pages|site map|sitemap)\b/i.test(decision)) return "pages";
+  return null;
 }
 
-function hasTerm(source: string, term: string): boolean {
-  return source.toLowerCase().includes(term.toLowerCase());
+function verified(source: string, requirement: ClassifiedRequirement): Anchor | null {
+  const { quotation, start, end } = requirement;
+  return quotation !== null && start !== null && end !== null &&
+    matchesSourceQuotation(source, { start, end }, quotation) ? { quotation, start, end } : null;
 }
 
-function uniqueQuestions(questions: ClarificationQuestion[]): ClarificationQuestion[] {
-  const seen = new Set<string>();
-  const out: ClarificationQuestion[] = [];
-  for (const q of questions) {
-    const key = normalized(q.question);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(q);
-  }
-  return out;
-}
-
-function sortByPriority(questions: ClarificationQuestion[]): ClarificationQuestion[] {
-  return [...questions].sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
-}
-
-function renderPlainText(questions: ClarificationQuestion[]): string {
-  if (questions.length === 0) return "No clarification questions.";
-  const lines = questions.map(
-    (q, i) => `${i + 1}. [${q.priority.toUpperCase()}] ${q.question}  (${q.reason})`,
-  );
-  return lines.join("\n");
-}
+const noEvidence = { quotation: null, start: null, end: null };
 
 export class QuestionGenerator {
-  /**
-   * Generates clarification questions from classification results.
-   * Questions are deterministic, deduplicated, and prioritized.
-   * Never fabricates quotations for missing decisions.
-   */
-  generateQuestions(result: ClassificationResult, source: string): QuestionnaireResult {
-    const questions: ClarificationQuestion[] = [];
+  generateQuestions(result: Analysis, source: string): QuestionnaireResult {
+    const context = questionContext(source);
+    const questions = new Map<string, ClarificationQuestion>();
+    const indexed = result.requirements.map((requirement) => ({ requirement, evidence: verified(source, requirement) }));
+    const byId = new Map(indexed.map((item) => [item.requirement.id, item]));
+    const evidenceIds = (anchor?: Anchor | null) => anchor ? indexed.flatMap(({ requirement, evidence }) =>
+      evidence && evidence.start < anchor.end && anchor.start < evidence.end ? [requirement.id] : [],
+    ) : [];
 
-    // 1. Missing decisions → questions
-    for (const decision of result.missingDecisions) {
-      const q = this.questionFromMissingDecision(decision);
-      if (q) questions.push(q);
-    }
-
-    // 2. Unclear requirements → questions
-    for (const req of result.requirements) {
-      if (req.classification !== "unclear") continue;
-      const q = this.questionFromUnclear(req);
-      if (q) questions.push(q);
-    }
-
-    // 3. Conflict hints (value disagreements) → blocker questions
-    for (const req of result.requirements) {
-      if (req.conflictStatus === "open" || req.relatedIds.length > 0) {
-        const q = this.questionFromConflict(req);
-        if (q) questions.push(q);
+    const add = (key: string, draft: QuestionDraft, anchor: Anchor | null, ids: string[]) => {
+      const existing = questions.get(key);
+      const relatedIds = [...new Set([...(existing?.relatedIds ?? []), ...ids])];
+      if (existing && priorityOrder[existing.priority] <= priorityOrder[draft.priority]) {
+        existing.relatedIds = relatedIds;
+        if (existing.quotation === null && anchor) Object.assign(existing, anchor);
+      } else {
+        questions.set(key, { ...draft, ...(anchor ?? noEvidence), id: existing?.id ?? randomUUID(), relatedIds });
       }
+    };
+
+    // Traverse open hints once and ask a single question for each connected group of comparable values.
+    const seen = new Set<string>();
+    let budgetConflict = false;
+    for (const { requirement, evidence } of indexed) {
+      if (seen.has(requirement.id) || requirement.conflictStatus !== "open" || !evidence || !requirement.unit) continue;
+      const group = [];
+      const pending = [requirement.id];
+      for (const id of pending) {
+        if (seen.has(id)) continue;
+        const item = byId.get(id);
+        if (!item?.evidence || item.requirement.conflictStatus !== "open" ||
+            item.requirement.unit !== requirement.unit || item.requirement.normalizedValue === null) continue;
+        seen.add(id);
+        group.push(item);
+        pending.push(...item.requirement.relatedIds);
+      }
+      const values = [...new Set(group.map(({ requirement }) => String(requirement.normalizedValue)))];
+      if (values.length < 2) continue;
+      const budget = requirement.category === "budget" || requirement.category === "monetary-constraint";
+      budgetConflict ||= budget;
+      const labels = new Intl.ListFormat("en", { type: "disjunction" }).format(values.slice(0, 8));
+      add(`conflict:${requirement.id}`, {
+        category: budget ? "budget" : "scope",
+        priority: "blocker",
+        question: requirement.unit === "pages" ? `How many pages should be in scope: ${labels}?`
+          : `Which ${budget ? "budget amount" : "quantity"} should we use (${requirement.unit}): ${labels}?`,
+        reason: "The source gives conflicting values for the same decision.",
+        source: "conflict-hint",
+      }, evidence, group.map(({ requirement }) => requirement.id));
     }
 
-    // 4. Deterministic project-context rules
-    const contextQuestions = this.contextQuestions(source, result);
-    questions.push(...contextQuestions);
+    const pageCount = indexed.find(({ requirement, evidence }) => evidence && requirement.unit === "pages")?.evidence ??
+      anchors(source, /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:separate\s+)?pages?\b/gi)[0];
+    const designWording = anchors(source, /\b(?:modern|professional|amazing)\b/gi)
+      .find((anchor) => sourceContext(source, anchor) === "none");
+    const active: Record<Topic, boolean> = {
+      gateway: Boolean(context.payments) && !context.gateway,
+      deadline: Boolean(context.deliverable || context.deadlineWording) && !context.deadline,
+      budget: Boolean(context.deliverable || /\b(?:project budget|budget cap)\b/i.test(source)) && !context.budget && !budgetConflict,
+      design: Boolean(designWording && context.deliverable) && !context.designSpecified,
+      content: Boolean(context.commerce) && (!context.images || !context.copy),
+      logo: Boolean(context.logoMention) && !context.logo,
+      acceptance: Boolean(context.deliverable) && !context.acceptance,
+      pages: Boolean(context.deliverable && pageCount) && !context.pagesNamed,
+    };
+    const topicAnchors: Record<Topic, Anchor | null | undefined> = {
+      gateway: context.payments, deadline: context.deadlineWording, budget: null, design: designWording,
+      content: context.commerce, logo: context.logoMention, acceptance: null, pages: pageCount,
+    };
 
-    const deduped = uniqueQuestions(questions);
-    const sorted = sortByPriority(deduped);
-    const plainText = renderPlainText(sorted);
+    for (const [topic, plan] of Object.entries(plans) as Array<[Topic, Omit<QuestionDraft, "source">]>) {
+      if (!active[topic]) continue;
+      const evidence = topicAnchors[topic] ?? null;
+      const ids = [
+        ...evidenceIds(evidence ?? context.deliverable),
+        ...result.missingDecisions.flatMap((item) => item.id && decisionTopic(item.decision) === topic ? [item.id] : []),
+      ];
+      const question = topic === "deadline" && evidence ? `What delivery date should replace “${evidence.quotation}”?`
+        : topic === "design" && evidence && evidence.quotation.toLowerCase() !== "modern"
+          ? `What should “${evidence.quotation}” look like? Please share a reference or style guide.`
+        : topic === "content" && (context.images || context.copy) ? `Who will supply the product ${context.images ? "descriptions" : "images"}?`
+        : plan.question;
+      const relatedRequirement = evidence && evidenceIds(evidence).length > 0;
+      add(topic, { ...plan, question, source: relatedRequirement && ["deadline", "design"].includes(topic) ? "unclear-requirement" : "missing-decision" }, evidence, ids);
+    }
 
-    const resultOut: QuestionnaireResult = {
+    for (const { requirement, evidence } of indexed) {
+      if (!evidence || requirement.classification !== "unclear" || requirement.conflictStatus === "open") continue;
+      const scope = sourceClause(source, evidence.start, evidence.end);
+      if (sourceContext(source, evidence) === "conditional" &&
+          /\b(?:approv\w*|budget permits|optional|budget allows)\b/i.test(scope)) {
+        const feature = /\bSMS\b/i.test(scope) ? "SMS notifications" : "this conditional item";
+        const approvalRecorded = feature === "SMS notifications" &&
+          anchors(source, /\bSMS(?: notifications| alerts)? (?:is |are |has been )?approved\b/gi)
+            .some((anchor) => isAsserted(source, anchor));
+        if (approvalRecorded) continue;
+        const question = /budget (?:permits|allows)/i.test(scope)
+          ? `How much of the budget may be allocated to ${feature}?`
+          : /\boptional\b/i.test(scope) ? `Should ${feature} be included in this release?`
+          : `Can you confirm whether approval has been given for ${feature}?`;
+        add(`conditional:${feature === "SMS notifications" ? question : scope.toLowerCase().trim()}`, {
+          category: "feature", priority: "medium", question,
+          reason: "The source leaves a human approval or spending decision open.", source: "unclear-requirement",
+        }, evidence, [requirement.id]);
+      }
+      if (sourceContext(source, evidence) !== "none") continue;
+      const vague = anchors(evidence.quotation, /\b(?:fast|scalable|secure|user-friendly|high quality|simple)\b/gi)[0];
+      if (!vague || /\b(?:\d+\s*(?:ms|seconds?|users?)|WCAG|OWASP|ISO\s*\d+)\b/i.test(scope)) continue;
+      const term = vague.quotation.toLowerCase();
+      const quote = { quotation: vague.quotation, start: evidence.start + vague.start, end: evidence.start + vague.end };
+      add(`vague:${term}`, {
+        category: "feature", priority: "medium",
+        question: `What measurable target or example should define “${term}”?`,
+        reason: "The source describes a quality without a measurable target.", source: "unclear-requirement",
+      }, quote, [requirement.id]);
+    }
+
+    const sorted = [...questions.values()].sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);
+    const plainText = sorted.length ? sorted.map((q, i) => `${i + 1}. [${q.priority.toUpperCase()}] ${q.question}`).join("\n")
+      : "No clarification questions.";
+    const degradedMode = result.metadata.degradedMode;
+    return QuestionnaireResultSchema.parse({
       questions: sorted,
-      plainText,
+      plainText: degradedMode ? `Limited analysis: semantic extraction unavailable.\n\n${plainText}` : plainText,
       metadata: {
         totalQuestions: sorted.length,
         blockerCount: sorted.filter((q) => q.priority === "blocker").length,
         highCount: sorted.filter((q) => q.priority === "high").length,
         mediumCount: sorted.filter((q) => q.priority === "medium").length,
         lowCount: sorted.filter((q) => q.priority === "low").length,
-        degradedMode: result.metadata.degradedMode,
+        degradedMode,
       },
-    };
-
-    return QuestionnaireResultSchema.parse(resultOut);
-  }
-
-  /* ── Missing decisions ── */
-
-  private questionFromMissingDecision(
-    decision: HybridMissingDecision,
-  ): ClarificationQuestion | null {
-    const d = decision.decision.trim();
-    if (!d) return null;
-
-    const category = this.categorizeMissingDecision(d);
-    const priority = this.priorityForMissingDecision(d);
-
-    return {
-      id: randomUUID(),
-      category,
-      question: decision.suggestedQuestion ?? this.defaultQuestionForDecision(d),
-      priority,
-      reason: decision.whyRequired || "Missing decision required before scope can be finalized.",
-      source: "missing-decision",
-      relatedIds: [],
-      quotation: null,
-      start: null,
-      end: null,
-    };
-  }
-
-  private categorizeMissingDecision(decision: string): QuestionCategory {
-    const d = decision.toLowerCase();
-    if (/\b(deadline|deliver|by |date|timeline|schedule|when)\b/.test(d)) return "deadline";
-    if (/\b(budget|cost|price|₹|\$|€|£|spend|afford)\b/.test(d)) return "budget";
-    if (/\b(logo|image|asset|content|copy|owner|provide|client)\b/.test(d)) return "ownership";
-    if (/\b(scope|include|feature|deliverable|what|build|create)\b/.test(d)) return "scope";
-    if (/\b(acceptance|criteria|approve|sign.?off|done|complete)\b/.test(d)) return "acceptance";
-    if (/\b(technical|stack|framework|platform|integration|gateway|api)\b/.test(d)) return "technical";
-    return "feature";
-  }
-
-  private priorityForMissingDecision(decision: string): QuestionPriority {
-    const d = decision.toLowerCase();
-    if (/\b(budget|cost|deadline|deliver|by |date|scope)\b/.test(d)) return "high";
-    if (/\b(ownership|logo|image|content)\b/.test(d)) return "medium";
-    return "medium";
-  }
-
-  private defaultQuestionForDecision(decision: string): string {
-    const d = decision.trim();
-    if (!d.endsWith("?")) return `${d}?`;
-    return d;
-  }
-
-  /* ── Unclear requirements ── */
-
-  private questionFromUnclear(
-    req: ClassifiedRequirement,
-  ): ClarificationQuestion | null {
-    const desc = req.description.trim();
-    if (!desc) return null;
-
-    // Negated statements don't need clarification questions — they are constraints, not questions.
-    if (req.context === "negated") return null;
-
-    // Conditional statements need clarification about the condition.
-    if (req.context === "conditional") {
-      return {
-        id: randomUUID(),
-        category: "feature",
-        question: `What conditions must be met for "${desc}"?`,
-        priority: "medium",
-        reason: "Conditional requirement needs its trigger condition clarified.",
-        source: "unclear-requirement",
-        relatedIds: [req.id],
-        quotation: req.quotation,
-        start: req.start,
-        end: req.end,
-      };
-    }
-
-  // Vague terms need clarification.
-  const descLower = desc.toLowerCase();
-  const vagueTerm = VAGUE_TERMS.find((t) => descLower.includes(t.toLowerCase()));
-  if (vagueTerm || req.unverifiedInterpretation) {
-    const deadlineTerms = ["asap", "soon", "urgently"];
-    const category = deadlineTerms.includes((vagueTerm ?? "").toLowerCase()) ? "deadline" : "feature";
-    return {
-      id: randomUUID(),
-      category,
-      question: `What specifically does "${desc}" mean in this context?`,
-      priority: "medium",
-      reason: `Vague wording "${vagueTerm ?? desc}" requires clarification.`,
-      source: "unclear-requirement",
-      relatedIds: [req.id],
-      quotation: req.quotation,
-      start: req.start,
-      end: req.end,
-    };
-  }
-
-    // Unclear requirements without a verified quotation need source clarification.
-    if (!req.quotation) {
-      return {
-        id: randomUUID(),
-        category: "scope",
-        question: `Can you confirm the source text for "${desc}"?`,
-        priority: "high",
-        reason: "Requirement lacks a verified source quotation.",
-        source: "unclear-requirement",
-        relatedIds: [req.id],
-        quotation: null,
-        start: null,
-        end: null,
-      };
-    }
-
-    return null;
-  }
-
-  /* ── Conflict hints ── */
-
-  private questionFromConflict(
-    req: ClassifiedRequirement,
-  ): ClarificationQuestion | null {
-    const desc = req.description.trim();
-    if (!desc) return null;
-
-    const related = req.relatedIds.length > 0 ? `with ${req.relatedIds.join(", ")}` : "";
-    return {
-      id: randomUUID(),
-      category: "scope",
-      question: `Which value should be used for "${desc}"${related}?`,
-      priority: "blocker",
-      reason: "Conflicting source values must be resolved before scope is finalized.",
-      source: "conflict-hint",
-      relatedIds: [req.id, ...req.relatedIds],
-      quotation: req.quotation,
-      start: req.start,
-      end: req.end,
-    };
-  }
-
-  /* ── Deterministic project-context rules ── */
-
-  private contextQuestions(
-    source: string,
-    result: ClassificationResult,
-  ): ClarificationQuestion[] {
-    const questions: ClarificationQuestion[] = [];
-
-    // Budget question: only if no confirmed budget exists
-    const hasConfirmedBudget = result.requirements.some(
-      (r) => r.classification === "confirmed" &&
-        (r.category === "budget" || r.category === "monetary-constraint") &&
-        r.normalizedValue !== null,
-    );
-    if (!hasConfirmedBudget && !hasTerm(source, "budget") && !hasTerm(source, "₹") &&
-        !hasTerm(source, "$") && !hasTerm(source, "€") && !hasTerm(source, "£")) {
-      questions.push({
-        id: randomUUID(),
-        category: "budget",
-        question: "What is the budget for this project?",
-        priority: "high",
-        reason: "No budget constraint was found in the source text.",
-        source: "missing-decision",
-        relatedIds: [],
-        quotation: null,
-        start: null,
-        end: null,
-      });
-    }
-
-    // Deadline question: only if no confirmed deadline exists
-    const hasConfirmedDeadline = result.requirements.some(
-      (r) => r.classification === "confirmed" &&
-        (r.category === "timeline" || r.category === "date-timeline"),
-    );
-    const hasASAP = /\bASAP\b|soon\b|urgently\b/i.test(source);
-    if (!hasConfirmedDeadline && !hasASAP) {
-      questions.push({
-        id: randomUUID(),
-        category: "deadline",
-        question: "What is the delivery deadline?",
-        priority: "high",
-        reason: "No delivery deadline was found in the source text.",
-        source: "missing-decision",
-        relatedIds: [],
-        quotation: null,
-        start: null,
-        end: null,
-      });
-    }
-
-    // Ownership question: only if deliverable mentioned but no ownership specified
-    const hasDeliverable = /\b(website|web app|application|portal|e-commerce)\b/i.test(source);
-    const hasOwnership = /\b(?:we|client) (?:will )?(?:provide|supply|own)\b/i.test(source) ||
-      /\b(?:client|we) (?:retains|keeps|owns)\b/i.test(source);
-    if (hasDeliverable && !hasOwnership) {
-      questions.push({
-        id: randomUUID(),
-        category: "ownership",
-        question: "Who will provide the project assets (logo, images, content)?",
-        priority: "medium",
-        reason: "Deliverable mentioned but content ownership not specified.",
-        source: "missing-decision",
-        relatedIds: [],
-        quotation: null,
-        start: null,
-        end: null,
-      });
-    }
-
-    // Payment gateway question: only when online payments mentioned but no gateway specified
-    const hasPayments = /\b(online payments?|payment|payments)\b/i.test(source);
-    const hasGateway = /\b(stripe|paypal|gateway|merchant|processor)\b/i.test(source);
-    if (hasPayments && !hasGateway) {
-      questions.push({
-        id: randomUUID(),
-        category: "technical",
-        question: "Which payment gateway should be integrated?",
-        priority: "high",
-        reason: "Online payments mentioned but no payment gateway specified.",
-        source: "missing-decision",
-        relatedIds: [],
-        quotation: null,
-        start: null,
-        end: null,
-      });
-    }
-
-    // Acceptance criteria: only if deliverable mentioned but no acceptance criteria
-    const hasAcceptance = /\b(acceptance|criteria|approve|sign.?off|done|complete|definition of done)\b/i.test(source);
-    if (hasDeliverable && !hasAcceptance) {
-      questions.push({
-        id: randomUUID(),
-        category: "acceptance",
-        question: "What are the acceptance criteria for this deliverable?",
-        priority: "medium",
-        reason: "Deliverable mentioned but no acceptance criteria specified.",
-        source: "missing-decision",
-        relatedIds: [],
-        quotation: null,
-        start: null,
-        end: null,
-      });
-    }
-
-    return questions;
+    });
   }
 }

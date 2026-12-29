@@ -3,9 +3,9 @@ import { detectSourceContext, sourceClause } from "@/modules/extraction/determin
 export type Anchor = { quotation: string; start: number; end: number };
 
 const literalRules = [
-  { category: "deliverable", pattern: /\b(?:build|create|develop)\s+(?:an?\s+)?(?:(?:modern|simple|responsive|professional)\s+)*((?:e-commerce\s+|portfolio\s+)?website|web (?:app|application)|booking (?:app|application)|customer portal)\b/gi },
+  { category: "deliverable", pattern: /\b(?:build|create|develop|I need|we need)\s+(?:an?\s+)?(?:(?:modern|simple|responsive|professional|amazing)\s+)*((?:e-commerce\s+|portfolio\s+)?website|web (?:app|application)|(?:appointment\s+)?booking (?:app|application)|customer portal)\b/gi },
   { category: "functional-feature", pattern: /\b(?:with|and|include|support|add|enable)\s+(online payments)\b/gi },
-  { category: "stakeholder-responsibility", pattern: /\b((?:we|(?:the )?client) will provide (?:the )?(?:logo|images))\b/gi },
+  { category: "stakeholder-responsibility", pattern: /\b((?:we|(?:the )?client) will provide (?:(?:the|all) )?(?:logo|images))\b/gi },
 ];
 
 export function literalFacts(source: string) {
@@ -17,11 +17,7 @@ export function literalFacts(source: string) {
 }
 
 export function sourceContext(source: string, anchor: Anchor) {
-  const clause = sourceClause(source, anchor.start, anchor.end);
-  const context = detectSourceContext(source, anchor.start, anchor.end);
-  if (/\b(?:never|cannot|can't|don't|prohibited|forbidden)\b/i.test(clause)) return "negated";
-  if (/\b(?:provided that|subject to|in case)\b/i.test(clause) && context === "none") return "conditional";
-  return context;
+  return detectSourceContext(source, anchor.start, anchor.end);
 }
 
 export function isAsserted(source: string, anchor: Anchor) {

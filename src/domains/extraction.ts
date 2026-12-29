@@ -1,4 +1,4 @@
-import { z } from "zod";
+import { z } from "@/lib/zod";
 
 export const MAX_SOURCE_BYTES = 50_000;
 export const MAX_EXTRACTION_ITEMS = 100;

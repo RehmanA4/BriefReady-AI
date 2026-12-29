@@ -152,7 +152,7 @@ The extraction API produces candidates for human review. It discards model-suppl
 
 The prompt is sent in the system channel and the original request separately in the user channel. The service validates the provider envelope and generated JSON before returning candidates. Role separation reduces prompt injection risk. The model can still misinterpret source text, so exact quotation matching does not establish semantic correctness.
 
-Both routes handle at most 50,000 request bytes, with a 10-second body read deadline. Extraction and analysis share an admission limiter with a budget of 30 accepted requests per minute and four concurrent calls per application process. The provider transport caps successful response bodies at 256,000 bytes and uses one time budget for all attempts. Public deployments need gateway controls for client identity and shared quotas.
+Both inference routes share origin checks, a 50,000-byte body cap, and a 10-second read deadline. Admission runs before body streaming, defaults to 30 requests per minute and four concurrent operations per process, and uses the Vercel-confirmed IP for a narrower client limit. The provider transport caps successful bodies at 256,000 bytes and uses one deadline for all attempts. Both routes reserve a daily request slot after validation. Transport separately reserves one unit immediately before each provider fetch. The optional Upstash backend holds atomic daily counters across instances. Browser security headers, platform steps, and deployment prerequisites are recorded in [Security](./SECURITY.md).
 
 ## Classification Boundary
 
@@ -175,8 +175,26 @@ The analysis API at `POST /api/analyze` returns a `questionnaire` field with pri
 - **Priority**: `blocker` (unresolved contradictions preventing scope definition), `high` (major scope/budget/deadline decisions), `medium` (important nonblocking details), `low` (optional refinements)
 - **Category**: `scope`, `deadline`, `budget`, `ownership`, `technical`, `acceptance`, `feature`
 - **Source**: `missing-decision`, `unclear-requirement`, or `conflict-hint`
-- **Related IDs**: Links to the originating requirement, missing decision, or conflict
+- **Related IDs**: Links to returned requirement or missing-decision IDs. Conflict questions link the participating requirements.
 - **Reason**: Concise explanation of why the question matters
-- **Quotation**: Exact source text supporting the question, or null for missing decisions
+- **Quotation**: Exact source text and UTF-16 span where available. Questions about absence can have null evidence.
 
-Questions are generated deterministically from missing decisions, unclear requirements, conflict hints, and project-context rules (missing budget, deadline, ownership, payment gateway, acceptance criteria). Questions are deduplicated, and questions already answered by the source text are skipped. A copy-ready `plainText` string is included for direct display. Degraded mode (provider failure) is explicitly labeled and produces deterministic-only questions.
+The generator groups connected conflict hints and deduplicates recognized topics such as deadlines, gateway selection, ownership, and scope. Source context and known answers control whether a topic is active. Model-suggested questions remain analysis data. A recognized suggestion can add a traceability link to a deterministic question. The generator produces numbered plain text and labels degraded mode in both the response metadata and copied text. It makes no additional provider call.
+
+## Workspace Analysis Snapshot
+
+The workspace validates the analysis response and stores it with the submitted source and request revision. A source edit clears the snapshot and aborts its request. The request identity also prevents a late response from becoming current when cancellation is ineffective. Classification, evidence inspection, questionnaire, brief generation, and checklist all read from the same snapshot. Editing the draft or checking off a deliverable changes local UI state.
+
+The board and brief use the explicit conflict status. Linked requirements can exist without an open conflict. Narrow, independently asserted deliverables can be confirmed from a verified hybrid candidate even when the surrounding text contains an unresolved quantity or a separate condition. The brief groups duplicate contextual clauses while the evidence inspector retains the original analysis spans.
+
+## Browser-local Workspace
+
+Dexie database version 2 adds a `workspace` store alongside the existing project, version, and audit stores. A single versioned record at `current` represents opt-in consent and the last saved workspace. Source text and its analysis are updated together with the generated draft, optional manual edit, checklist IDs, questionnaire, and timestamp. The record stores only the workspace fields and validated analysis needed by the UI. Provider diagnostics and transport data are excluded.
+
+Restoration runs in the browser and makes no analysis request. It checks the record version, validates the saved analysis with the classification and questionnaire schemas, compares its source to the saved editor text, and checks all populated quotation spans in UTF-16. It also verifies that the generated brief and checked deliverables match the restored analysis. Changes to this saved format require a version change or migration.
+
+Autosave updates an existing record in an IndexedDB transaction. Each opt-in gets a new session ID so deleted records cannot be recreated by pending saves or older tabs. Disabling saving and deleting the record both leave the current tab usable. Clearing also removes the current in-memory workspace and cancels pending analysis. Browser limitations or storage errors do not block analysis. Local storage has no application encryption and is separate from external provider processing.
+
+## Production document rendering
+
+The Next.js proxy adds a per-request CSP nonce to the request seen by the renderer and to the response. HTML renders dynamically and uses `private, no-store` so a nonce and its document are never reused from a shared page cache. Partial prerendering was removed because its static shell cannot use a request nonce. Assets and API responses keep their separate delivery paths.

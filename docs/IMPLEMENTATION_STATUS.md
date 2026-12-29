@@ -101,39 +101,155 @@ No Phase 3 blockers remain. The literal rules cover a small subset of assertions
 
 ## Phase 4 — missing-decision detection and clarification questions
 
-**Verdict: PASS.** Phase 4 adds missing-decision detection and prioritized clarification questions to `POST /api/analyze`. The `QuestionGenerator` produces deterministic questions from unclear requirements, missing decisions, conflict hints, and project-context rules. Questions carry priority (blocker/high/medium/low), category, source, related IDs, reason, and exact source quotations. Duplicate questions are removed and questions already answered by the source are skipped. A copy-ready `plainText` string is included.
+**Verdict: PASS.** No Phase 4 blockers remain.
 
-### Files created
-- `src/domains/clarification.ts` — `ClarificationQuestion`, `QuestionnaireResult`, Zod schemas, priority ordering
-- `src/modules/intelligence/questions.ts` — `QuestionGenerator` with deterministic question generation
-- `test/unit/questions.test.ts` — 14 unit tests covering all acceptance criteria cases
+The independent review started from OpenCode's clean Phase 4 commit `734c6ed`, following Phase 3 checkpoint `e37d7dd`. The initial type check and all 184 tests passed. Inspection found false-positive payment questions, duplicate conflict prompts that exposed internal IDs, and unchecked model suggestions for answered decisions.
 
-### Files modified
-- `src/domains/classification.ts` — Added `questionnaire` to `ClassificationResult` schema
-- `src/modules/intelligence/analysis.ts` — Integrated question generation into `analyze()`
-- `src/app/api/analyze/route.ts` — Passes `questionnaire` through in API response
+The questionnaire now asks one blocker per linked conflict group and gives the customer the competing values. Context checks suppress recognized answers and require active product payment scope for a gateway question. Model suggestions can link to supported unanswered topics, with copy-ready wording produced by templates. Requirement IDs and response-local missing-decision IDs identify related entries. All populated quotation spans are rechecked against the original request. Degraded status appears in both metadata and the copied questionnaire.
 
-### Acceptance criteria verified
-- Missing-decision detector uses semantic missing decisions + deterministic project-context rules
-- Detects unspecified decisions: scope, deadlines, budget, content ownership, technical dependencies, acceptance criteria, feature-specific choices
-- Avoids generic irrelevant questions (payment gateways only when payments mentioned, ownership only when deliverable present)
-- Generates specific clarification questions for unclear requirements, missing decisions, conflict hints
-- Assigns priorities: blocker (contradictions), high (scope/budget/deadline), medium (ownership/acceptance/feature), low (optional)
-- Links each question to originating requirement/missing-decision/conflict via relatedIds
-- Includes concise reason for each question
-- Deduplicates equivalent questions, skips questions already answered by source
-- Preserves exact source evidence; missing decisions have null quotations
-- Extends analysis API response with validated questionnaire data without breaking existing consumers
-- Generates copy-ready plain-text questionnaire output
-- Preserves degraded-mode behavior
+The mocked submitted proposal example preserved the existing requirements, produced a single five-versus-ten-page blocker, and did not reopen the stated budget or logo ownership. The fully specified fixture produced zero questions despite stale model suggestions. The existing extraction routes and NVIDIA adapter are unchanged. Questionnaire generation makes no additional AI call.
 
-### Final check
-| Check | Observed result |
-|-------|-----------------|
+Supported topic and answer detection is rule-based. Unrecognized topics and complex scoping, ownership, or conditional phrasing may require manual review. A blank questionnaire means the rules found no supported question in that request.
+
+One no-retry authenticated production request using the submitted proposal example returned HTTP 200 from both the analysis API and NVIDIA in 8,385 ms. NVIDIA reported `private/nvidia/nemotron-3.5-super-120b-a12b`. The questionnaire contained seven questions. The five-versus-ten-page count was the sole blocker. Gateway selection and a date to replace ASAP were high priority. The four medium-priority items covered modern design, product images and descriptions, acceptance checks, and the page list. The budget cap and logo supply were not asked again. All six populated quotation spans matched the source, all links resolved, and three links pointed to model-suggested missing decisions.
+
+| Final check | Observed result |
+|---|---|
 | `npm run lint` | Exit 0, no diagnostics |
-| `npm run typecheck` | Exit 0, `tsc --noEmit` |
-| `npm run test` | 14 files passed, 184 tests passed |
-| `npm run build` | Compiled successfully, static generation 7/7, analyze route dynamic |
-| `npm run test:e2e` | 6 Chromium tests passed |
+| `npm run typecheck` | Exit 0 |
+| `npm run test -- --maxWorkers=4` | 14 files passed, 191 tests passed |
+| `npm run build` | Compiled in 2.9 seconds, static generation 7/7, analysis and extraction routes dynamic |
+| `npm run test:e2e` | 6 Chromium tests passed in 16.3 seconds |
 
-No Phase 4 blockers remain.
+The four-worker unit run avoided first-import hook timeouts observed when the unrestricted suite ran concurrently with lint and type checking. Unit assertions and timeouts stayed intact.
+
+## Phase 5C — editable brief and developer checklist
+
+**Verdict: PASS.** No Phase 5C blockers remain.
+
+The workspace, classification board, evidence inspector, and initial Phase 5C components were present as local changes. The committed history ended at `734c6ed`, so the reported Phase 5B baseline had no separate commit to compare. Staged changes from the Phase 4 review were preserved.
+
+The initial type check failed on a mismatched generator signature, an incomplete missing-decision fixture, and tests reading brief sections from the analysis response. The initial suite reported 211 passed and four failed. The workspace source editor also used Node-style byte counting and did not bind its displayed value to the source state.
+
+The workspace now checks the analysis response against the existing wire contract and retains the source snapshot associated with each result. Changing the source aborts the active request and clears its result. Late responses are ignored, including when transport cancellation is ineffective. The request size uses the UTF-8 byte count of the JSON posted to the API.
+
+A pure generator builds both the editable brief and the developer checklist. It rechecks each quotation against its source span. Budget, timeline, and client responsibilities have their own sections. Unresolved or unsupported items stay out of confirmed deliverables. Conditional and negative statements retain their source context and exact evidence. User edits and checklist completion are local to an analysis session. Brief reset requires confirmation, and copy actions display the clipboard result.
+
+The Phase 5C flow uses the existing analysis request. Draft persistence and cross-session checklist state are outside this phase.
+
+The browser test fed the original e-commerce example through the workspace using a verified-shape analysis fixture. The website and payments were the only checklist items. The ₹25,000 cap and client logo stayed in separate brief sections. The five- and ten-page counts, “modern,” and ASAP stayed unresolved. Editing and resetting the draft left the highlighted source evidence unchanged. Both copy buttons wrote the expected text to Chromium's clipboard. A separate test delivered an older response after a newer one and verified that the current brief stayed visible.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Exit 0, no diagnostics |
+| `npm run typecheck` | Exit 0 |
+| `npm run test -- --maxWorkers=4` | 15 files passed, 218 tests passed |
+| `npm run build` | Compiled in 3.2 seconds, static generation 7/7, analysis and extraction routes dynamic |
+| `npm run test:e2e -- --workers=4` | 9 Chromium tests passed in 17.5 seconds |
+
+The clipboard test accounts for Windows CRLF normalization. The browser check did not use a live provider, and the existing NVIDIA integration was left intact.
+
+## Phase 5D — client questionnaire
+
+**Verdict: PASS.** No Phase 5D blockers remain.
+
+The workspace renders the questionnaire from the validated analysis response. Questions display in blocker, high, medium, and low order, with reasons and filter counts derived from the question list. Related requirement IDs open the existing evidence inspector. Related missing decisions display their description and reason without a quotation. Any question quotation must match the original source at its UTF-16 offsets before the card displays it.
+
+Individual copy actions write the question text. Copy All Questions writes the API's complete plain-text questionnaire regardless of the selected filter. Both actions report the clipboard result. Empty questionnaires prompt the user to review the requirements and missing decisions. Limited analysis keeps its warning. The questionnaire shares the workspace's analysis revision and is cleared when the source changes.
+
+Browser checks use synthetic analysis fixtures and Chromium clipboard access. Phase 5D uses the existing analysis request and questionnaire generator. Filters reset with each analysis, and copy actions depend on browser clipboard access.
+
+The browser suite verified the proposal questionnaire, priority order and filtering, linked evidence and exact quotations, rejection of an offset-mismatched quotation, empty and degraded results, successful copy and clipboard denial, source edits, and a late response that ignored cancellation.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Exit 0, no diagnostics |
+| `npm run typecheck` | Exit 0 |
+| `npm run test -- --maxWorkers=4` | 15 files passed, 218 tests passed |
+| `npm run build` | Compiled in 3.2 seconds, static generation 7/7 |
+| `npm run test:e2e -- --workers=4` | 12 Chromium tests passed in 34.3 seconds |
+
+## Phase 5E — integration verification and UI polish
+
+**Verdict: PASS.** No Phase 5E blockers remain.
+
+The workspace keeps one validated analysis snapshot across classification, evidence, draft, checklist, and questionnaire. Classification totals come from the rendered arrays. Missing decisions have a dedicated panel. Requirement cards and brief generation use the explicit open-conflict status, and requirement selection moves keyboard focus to the shared evidence inspector. Source evidence is validated with UTF-16 offsets. Clipboard feedback, loading and error announcements, contrast, and small-screen wrapping were checked independently.
+
+The production browser audit exposed a clause-wide page-count conflict that obscured the e-commerce deliverable, a booking deliverable obscured by an adjacent SMS condition, repeated SMS questions and constraint text, and a suggested budget decision after the source already supplied a cap. The analysis now preserves the narrow, independently asserted deliverable. The brief uses the relevant contextual clause once, the questionnaire merges equivalent SMS prompts, and already-set project caps suppress the narrowly matched redundant suggestion. The rules cover a limited set of literal patterns. Counts and exact quotation matches do not establish general extraction accuracy.
+
+### Initial authenticated browser run
+
+Four synthetic requests ran sequentially from the local production browser, without provider retries. All returned HTTP 200 from the analysis route and NVIDIA in hybrid mode. NVIDIA returned `private/nvidia/nemotron-3.5-super-120b-a12b` for the configured `nvidia/nemotron-3.5-super-vl-120b-a12b` model. Counts show confirmed, unclear, and missing decisions. Quotation totals include requirements and questionnaire items.
+
+| Case | Browser latency | Counts | Exact quotations | Observations before follow-up corrections |
+|---|---:|---:|---:|---|
+| A, e-commerce | 12,068 ms | 3 / 5 / 3 | 14/14 | One page-count blocker. The payment deliverable, ₹25,000 cap, logo responsibility, modern design and ASAP were represented. The website was absent from the checklist. |
+| B, booking | 14,730 ms | 0 / 10 / 3 | 15/15 | SMS stayed out of unconditional scope. The questionnaire repeated the SMS allocation question three times, and the booking deliverable was absent. |
+| C, portfolio | 7,071 ms | 3 / 6 / 1 | 10/10 | ₹20,000 was the cap. The brief preserved the excluded payment feature and rejected ₹50,000, with repeated text. Image supply remained the client's responsibility. Four pages remained unclear. The questionnaire did not reopen the budget or ask for a gateway. |
+| D, vague website | 7,454 ms | 1 / 5 / 3 | 6/6 | Only the website entered the checklist. Style and affordability remained unclear. The questionnaire asked for deadline, budget, and acceptance. |
+
+Two targeted production follow-ups checked the live fixes. Both returned HTTP 200 from the route and NVIDIA in hybrid mode with the same model identifier. A took 11,470 ms, with 4 confirmed, 5 unclear, 3 missing, and 15/15 exact quotations. The website and online payments both appeared in the checklist. The ₹25,000 cap, client logo, conflicting page counts, modern style, and ASAP retained their separate roles. B took 9,895 ms, with 1 confirmed, 7 unclear, 3 missing, and 11/11 exact quotations. The booking application was the sole checklist item. The conditional SMS line and allocation question each appeared once. “Simple” and “soon” remained unclear. C and D were exercised live in the initial run, and the C-side budget and negative-scope corrections were verified with controlled regressions.
+
+The corrected e-commerce run verified keyboard evidence navigation, the highlighted quotation after a manual brief edit, and all three clipboard outputs. Chromium reported no console errors in the six live runs. The final desktop and mobile captures use the corrected e-commerce response at 1536×1080 and 390×844, with no horizontal overflow at those widths.
+
+The local production client asset scan found no credential matches across 13 files. `npm audit` reported zero vulnerabilities in the configured registry.
+
+Phase 6 should cover public API abuse protection and shared quotas, client-data handling and provider retention review, and production security headers. Current admission limits are local to one process. No public deployment was used for this review.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test -- --maxWorkers=4` | 226 passed across 15 files |
+| `npm run build` | Compiled in 4.2 seconds, static generation 7/7 |
+| `npm run test:e2e -- --workers=4` | 14 Chromium tests passed in 38.3 seconds |
+| `npm audit` | 0 vulnerabilities reported |
+
+Controlled verification covered provider timeout, invalid provider and API output, explicit deterministic-only degradation, empty and oversized requests, clipboard denial, and late responses. Mobile keyboard and UTF-16 offset checks passed at 320 pixels wide.
+
+## Phase 6A — browser-local persistence and data management
+
+**Verdict: PASS.** No Phase 6A blockers remain.
+
+The existing Dexie database now stores an optional workspace record. It contains the original source, the validated analysis and questionnaire, the generated and edited brief, the checked deliverable IDs, and the last successful save time. Restoring the record makes no AI request. The validator rejects incompatible versions, mismatched source text and UTF-16 evidence, and briefs or checklist IDs that do not match the analysis.
+
+The Local Workspace panel displays opt-in, save status, and the last saved time. Confirmed deletion or disabling removes the saved record and keeps the current workspace in memory. Confirmed clearing also empties the current workspace and cancels any active analysis. A save session cannot recreate a record deleted in another tab. The old project, version, and audit stores are preserved.
+
+The saved data excludes provider diagnostics, raw responses, authorization headers, credentials, and server configuration. Recognizable credentials in workspace text block a save. Arbitrary pasted secrets cannot be identified reliably, so the interface warns about the lack of application encryption and shared browser profiles. Local saving does not control external processing when Analyze is selected.
+
+Storage is limited to one saved workspace per browser profile and origin. Browser data clearing can remove the saved copy. Rapid changes or a failed write can leave an earlier successful save on disk. The UI reports storage failures, and analysis continues to work in the current tab.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test -- --maxWorkers=4` | 231 passed across 16 files |
+| `npm run test -- --maxWorkers=4 test/unit/workspace-record.test.ts` | 5 focused tests passed |
+| `npm run build` | Passed, static generation 7/7 |
+| `npm run test:e2e -- --workers=4` | 21 Chromium tests passed in 33.1 seconds |
+
+Browser checks verified IndexedDB migration, complete refresh restoration without a second analysis request, source invalidation, clear and deletion, cross-tab stale write prevention, corrupt records, unavailable IndexedDB, and quota failure. Verification used synthetic fixtures and made no live AI requests.
+
+## Phase 6B — production security and deployment readiness
+
+**Verdict: CONDITIONAL PASS for deployment.** Shared quota code and the application protections are implemented locally. The hosted quota backend, Vercel firewall and TLS behavior, and authorization for judge-facing provider use still need verification before any public launch.
+
+The audit found process-only request accounting, unmetered provider retries, concurrency admission after body reading, missing production browser headers, and no explicit browser origin enforcement. The inference routes now share a bounded intake path and retain their successful response contracts. Defaults are 10 requests per minute for a Vercel-confirmed client on each process, 30 total per minute per process, and four concurrent operations per process. Daily defaults are 250 admitted requests and 300 provider attempt reservations across both routes. Shared mode counts attempts, including retries, through an atomic optional Redis backend. Vercel inference fails closed when the shared backend is missing or unavailable and system environment variables are exposed. Local memory mode provides process-scoped limits for development and single-process use.
+
+Production HTML applies a request nonce, same-origin browser connections, and no shared document caching. The workspace keeps its existing clipboard and IndexedDB behavior. API responses retain no-store, and public JSON errors omit exception details. The configured NVIDIA credential and quota token are excluded from client data, and configured credential reflection is rejected. Prompt separation, output validation, and source evidence checks remain in place.
+
+The [deployment and security guide](./SECURITY.md) records the exact configuration, scope of local controls, and pending host checks. It also records NVIDIA trial terms and the model's data-use disclosure. No inference retention duration or production entitlement was verified. No live provider, hosted quota service, or public deployment was used in this phase.
+
+The first production browser pass found a same-origin mismatch between Next's internal request URL and the browser's host, then identified the Zod eval capability probe under CSP. The final build checks the browser's actual Host header and uses non-JIT browser validation. Chromium observed no CSP violations in the same-origin analysis test. The full production suite verified clipboard, IndexedDB, and workspace behavior with the nonce policy enabled.
+
+| Final check | Observed result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test -- --maxWorkers=4` | 244 passed across 17 files |
+| `npm run build` | Passed with dynamic workspace rendering and the nonce proxy |
+| `npm run test:e2e -- --workers=4` with `PLAYWRIGHT_PRODUCTION=1` | 23 Chromium tests passed in 18.6 seconds |
+| `npm audit` | 0 vulnerabilities reported |
+| Production client asset scan | 16 assets scanned and 0 matches for the configured NVIDIA credential |
+
+Credential reflection, error response and logging, prompt separation, concurrency, and counter failure tests used synthetic values. The shared quota transport tests simulate REST responses and do not establish hosted quota enforcement.

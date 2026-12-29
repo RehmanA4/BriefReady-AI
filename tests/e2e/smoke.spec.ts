@@ -3,13 +3,16 @@ import { test, expect } from "@playwright/test";
 test("homepage renders with branding", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle(/BriefReady AI/);
-  await expect(page.getByRole("heading", { name: "BriefReady AI" })).toBeVisible();
+  await expect(page.getByText("BriefReady AI")).toBeVisible();
   await expect(
     page.getByRole("banner").getByText("Clarity Before Code"),
   ).toBeVisible();
-  const startBrief = page.getByRole("button", { name: "Start New Brief" });
-  await expect(startBrief).toBeDisabled();
-  await expect(startBrief).toHaveCSS("background-color", "rgb(37, 99, 235)");
+  await expect(page.getByRole("textbox")).toBeVisible();
+});
+
+test("analyze button is disabled when no source text", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: "Analyze Request" })).toBeDisabled();
 });
 
 test("health endpoint responds", async ({ request }) => {
@@ -18,7 +21,7 @@ test("health endpoint responds", async ({ request }) => {
   const body = await response.json();
   expect(body.status).toBe("ok");
   expect(body.service).toBe("BriefReady AI");
-  expect(body.environment).toBe("development");
+  expect(body.environment).toBe(process.env.PLAYWRIGHT_PRODUCTION === "1" ? "production" : "development");
   expect(new Date(body.timestamp).toISOString()).toBe(body.timestamp);
 });
 
@@ -61,6 +64,9 @@ test("analysis labels provider degradation and preserves unresolved page counts"
   const result = await response.json();
   expect(result.metadata).toMatchObject({ mode: "degraded-deterministic-only", degradedMode: true });
   expect(result.missingDecisions).toEqual([]);
+  expect(result.questionnaire.metadata).toMatchObject({ degradedMode: true, blockerCount: 1 });
+  expect(result.questionnaire.plainText).toContain("Limited analysis");
+  expect(result.questionnaire.questions[0]).toMatchObject({ priority: "blocker", source: "conflict-hint" });
   for (const value of [5, 10]) {
     expect(result.requirements).toContainEqual(expect.objectContaining({
       normalizedValue: value, unit: "pages", classification: "unclear", conflictStatus: "open", reviewStatus: "pending",

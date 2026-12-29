@@ -18,7 +18,7 @@ type AnalysisInput = Pick<HybridExtractionResult, "candidates" | "missingDecisio
   };
 };
 
-const vague = /\b(?:modern|simple|user[- ]friendly|fast|scalable|secure|professional|responsive|affordable|high quality|ASAP|soon|urgently)\b/i;
+const vague = /\b(?:modern|simple|user[- ]friendly|fast|scalable|secure|professional|responsive|affordable|amazing|high quality|ASAP|soon|urgently)\b/i;
 
 function verify(source: string, { quotation, start, end, provenance }: HybridCandidate): Anchor | null {
   if (quotation === null || start === null || end === null ||
@@ -52,7 +52,7 @@ export class AnalysisService {
       const relatedIds = new Set(candidate.relationships.map(({ targetId }) => targetId));
       if (anchor) {
         for (const peer of disputed) {
-          if (peer.anchor && overlaps(anchor, peer.anchor) && (isValue || !["deliverable", "functional-feature", "stakeholder-responsibility"].includes(category))) {
+          if (isValue && peer.anchor && overlaps(anchor, peer.anchor)) {
             for (const link of peer.candidate.relationships) {
               if (link.targetId !== id) relatedIds.add(link.targetId);
             }
@@ -67,7 +67,7 @@ export class AnalysisService {
         ? money.filter((rule) => contains(anchor, rule)) : [];
       const [rule] = budget;
       const provenBudget = budget.length === 1 && rule.operator === "maximum" && isAsserted(source, rule) &&
-        /\bbudget\b/i.test(sourceClause(source, rule.start, rule.end));
+        /\b(?:budget|(?:can|will) spend (?:a )?(?:maximum|max|at most)(?: of)?)\b/i.test(sourceClause(source, rule.start, rule.end));
       const matched = anchor ? facts.filter((fact) => fact.category === category && contains(anchor, fact)) : [];
       const [literal] = matched;
       const normalizedValue = budget.length === 1 ? rule.normalizedValue
@@ -116,47 +116,33 @@ export class AnalysisService {
       });
     }
 
-    const missingDecisions = result.missingDecisions.map((decision) => ({
-      ...decision, classification: "missing" as const, quotation: null, start: null, end: null,
+    // A wide or mistyped candidate can cover a narrower, independently asserted deliverable.
+    for (const fact of facts) {
+      const key = `${fact.category}:${fact.start}:${fact.end}`;
+      if (result.metadata.mode !== "hybrid" || fact.category !== "deliverable" || confirmedAnchors.has(key) ||
+          !verified.some(({ anchor }) => anchor && contains(anchor, fact))) continue;
+      confirmedAnchors.add(key);
+      requirements.push({
+        ...fact, id: randomUUID(), description: fact.quotation, classification: "confirmed",
+        evidenceStrength: "strong", context: "none", conflictStatus: null, reviewStatus: "pending",
+        provenance: "deterministic-only", relatedIds: [], normalizedValue: null, operator: null,
+        rawValue: null, unit: null, unverifiedInterpretation: null,
+        reason: "Literal deliverable verified separately from the wider candidate",
+      });
+    }
+
+    const confirmedBudget = requirements.some(({ classification, operator }) => classification === "confirmed" && operator === "maximum");
+    const missingDecisions = result.missingDecisions.filter(({ decision }) => !confirmedBudget ||
+      !/^\s*(?:what (?:is|will be) the |the )?(?:(?:final|maximum|total) (?:project )?|project )budget(?:\s+for\s+the\s+(?:[\w-]+\s+){0,3}(?:project|website|application))?[?.\s]*$/i.test(decision))
+      .map((decision) => ({
+      ...decision, id: randomUUID(), classification: "missing" as const, quotation: null, start: null, end: null,
       evidenceStrength: "weak" as const, conflictStatus: null, reviewStatus: "pending" as const,
-    }));
+      }));
     const confirmedCount = requirements.filter((requirement) => requirement.classification === "confirmed").length;
 
-    const generator = new QuestionGenerator();
-    const questionnaire = generator.generateQuestions(
-      ClassificationResultSchema.parse({
-        requirements,
-        missingDecisions,
-        questionnaire: {
-          questions: [],
-          plainText: "",
-          metadata: {
-            totalQuestions: 0,
-            blockerCount: 0,
-            highCount: 0,
-            mediumCount: 0,
-            lowCount: 0,
-            degradedMode: result.metadata.degradedMode,
-          },
-        },
-        metadata: {
-          sourceMode: result.metadata.mode,
-          totalCandidates: requirements.length,
-          confirmedCount,
-          unclearCount: requirements.length - confirmedCount,
-          missingCount: missingDecisions.length,
-          processedAt: new Date().toISOString(),
-          degradedMode: result.metadata.degradedMode,
-          warnings: result.metadata.warnings,
-        },
-      }),
-      source,
-    );
-
-    return ClassificationResultSchema.parse({
+    const analysis = {
       requirements,
       missingDecisions,
-      questionnaire,
       metadata: {
         sourceMode: result.metadata.mode, totalCandidates: requirements.length, confirmedCount,
         unclearCount: requirements.length - confirmedCount, missingCount: missingDecisions.length,
@@ -164,6 +150,9 @@ export class AnalysisService {
         warnings: result.metadata.warnings, upstream: result.metadata.semantic?.upstream,
         semanticFailure: result.metadata.semanticFailure,
       },
+    };
+    return ClassificationResultSchema.parse({
+      ...analysis, questionnaire: new QuestionGenerator().generateQuestions(analysis, source),
     });
   }
 

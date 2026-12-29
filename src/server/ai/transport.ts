@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 import { BodyEncodingError, BodyTooLargeError, readBoundedBody } from "@/server/read-body";
 import { ExtractionResponseSchema } from "@/domains/extraction";
+import { takeDailyQuota } from "@/server/extraction-limit";
 import { AiProviderError, type AiProviderConfig, type ProviderExtraction } from "./provider";
 
 type Completion = { content: string } & Omit<NonNullable<ProviderExtraction["upstream"]>, "status">;
@@ -57,6 +58,8 @@ export async function requestExtraction(
     let failure: AiProviderError;
     let upstreamStatus: number | undefined;
     try {
+      await takeDailyQuota("attempts", signal);
+      signal.throwIfAborted();
       const response = await fetch(url, { ...request, method: "POST", redirect: "error", cache: "no-store", signal });
       upstreamStatus = response.status;
       if (!response.ok || response.status === 202) {
@@ -79,6 +82,7 @@ export async function requestExtraction(
     } catch (error) {
       if (signal.aborted) throw new AiProviderError("request_timeout", !callerSignal?.aborted, null, upstreamStatus);
       if (error instanceof AiProviderError) {
+        if (error.code === "protection_unavailable" || error.code === "provider_budget_exhausted") throw error;
         failure = error;
       } else if (error instanceof SyntaxError || error instanceof BodyTooLargeError || error instanceof BodyEncodingError) {
         failure = new AiProviderError("invalid_structured_output", false, null, upstreamStatus,
