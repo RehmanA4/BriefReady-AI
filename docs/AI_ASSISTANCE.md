@@ -54,6 +54,8 @@ Codex implemented the Phase 6A Dexie workspace store, save and restore validatio
 
 Codex audited and implemented Phase 6B inference admission, optional shared quotas, credential reflection checks, browser response headers, and deployment documentation. Verification used synthetic traffic and a simulated quota REST backend. No NVIDIA, Upstash, or Vercel resources were provisioned or called during local tests. Official Vercel, Upstash, and NVIDIA documentation informed the deployment and privacy findings.
 
+Codex audited the local Git history for Phase 7A, made the deployment runtime and function limits explicit, and prepared the GitHub, Upstash, and Vercel runbook from official documentation. Verification ran locally without publishing the repository, provisioning services, or calling an AI provider.
+
 ## Reused Components
 
 | Component | Source | Modifications |
@@ -82,7 +84,7 @@ Codex audited and implemented Phase 6B inference admission, optional shared quot
 - Domain schemas enforce quotation/span consistency. Exact text and source bounds are checked by a separate helper when the original text is available.
 - The extraction prompt instructs the model NOT to calculate character offsets — offsets are computed programmatically.
 - Mock provider is disabled in production — no silent fallback to fake analysis.
-- Implementation stops at Phase 6B.
+- Implementation stops at Phase 7A.
 - Classification never presents unsupported assumptions as confirmed requirements.
 - No external databases, authentication, Docker, Kubernetes, microservices, or vector databases.
 - Existing `docs/hackthefuture last.pdf` preserved.

@@ -10,7 +10,7 @@ Clarity Before Code — Evidence-grounded requirements engineering platform for 
 
 BriefReady AI converts incomplete client requests into editable project briefs, separating confirmed requirements, unclear wording, and missing decisions.
 
-Phase 0 established the modular application foundation. Phase 1 implements the semantic AI extraction layer that transforms unstructured client requests into schema-validated requirement candidates.
+The workspace combines hybrid AI and deterministic extraction with source evidence, an editable project brief, a deliverables checklist, and a client questionnaire. Local saving is optional. See the [deployment runbook](docs/DEPLOYMENT.md) for the checks required before any hosted release.
 
 ## Technology Stack
 
@@ -24,7 +24,7 @@ Phase 0 established the modular application foundation. Phase 1 implements the s
 
 ## Prerequisites
 
-- Node.js 22.13+ on the 22 release line, Node.js 24.x, or Node.js 26+
+- Node.js 24.x, pinned for local builds and Vercel
 - npm v10 or later
 
 ## Setup
@@ -173,7 +173,9 @@ AI_NVIDIA_JSON_MODE=schema
 ## Documentation
 
 - `docs/ARCHITECTURE.md` — Architecture overview and decisions
-- `docs/IMPLEMENTATION_STATUS.md` — Phase 0 and Phase 1 implementation status
+- `docs/IMPLEMENTATION_STATUS.md` — implementation and verification status
+- `docs/SECURITY.md` — security controls and provider privacy
+- `docs/DEPLOYMENT.md` — GitHub and Vercel preparation, configuration, and hosted verification
 - `docs/DECISIONS.md` — Architectural decisions and deviations
 - `docs/AI_ASSISTANCE.md` — AI assistance and reused components
 - `AGENTS.md` — Agent guidelines and coding conventions

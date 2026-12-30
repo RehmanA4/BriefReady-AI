@@ -253,3 +253,19 @@ The first production browser pass found a same-origin mismatch between Next's in
 | Production client asset scan | 16 assets scanned and 0 matches for the configured NVIDIA credential |
 
 Credential reflection, error response and logging, prompt separation, concurrency, and counter failure tests used synthetic values. The shared quota transport tests simulate REST responses and do not establish hosted quota enforcement.
+
+## Phase 7A — deployment preparation
+
+**Preparation complete. Public deployment is pending.** The starting branch was clean, at `9f17ef8` on `master`, with seven commits and no configured remote. The audit scanned tracked history and local Git objects for the configured credential and common secret formats. There were no known credential matches or historical private environment/key files. Pattern matches were empty example values and synthetic test fixtures. The original competition proposal and author information remain in the history. Public source release requires the owner's visibility, rights, and privacy review.
+
+The project pins Node.js 24.x in the manifest and lockfile. The production build emitted `maxDuration: 75` for both inference routes with Next.js's Node.js runtime. Separate local production instances simulated Vercel production with memory quotas, production with Upstash credentials missing, and preview with Upstash credentials missing. In all six route checks, the application returned HTTP 503 with `protection_unavailable`, `Retry-After: 5`, and `Cache-Control: no-store`. No live provider or quota calls were made.
+
+The [deployment runbook](./DEPLOYMENT.md) describes the manual private GitHub upload, Upstash Free and Vercel Hobby configuration, exact environment table and combined WAF rule, and hosted verification sequence. The NVIDIA trial does not establish approval for public judge-facing inference. OpenAI and Gemini remain possible alternatives using the existing adapters, subject to account terms, privacy, and cost approval. No changes were pushed, no hosting resources were created, and no provider was activated.
+
+| Verification | Observed result |
+|---|---|
+| `npm run lint` and `npm run typecheck` | Passed |
+| `npm run test -- --maxWorkers=4` | 244 passed across 17 files |
+| `npm run build` | Passed on Node.js 24.21.0 with both inference function caps verified |
+| `npm run test:e2e -- --workers=4` with `PLAYWRIGHT_PRODUCTION=1` | 23 Chromium tests passed |
+| `npm audit` | 0 vulnerabilities reported |

@@ -228,3 +228,7 @@ The routes share one admission boundary and reserve request quota after body val
 Production HTML uses a per-request nonce and dynamic rendering. This removes the static shell so Next.js can attach the nonce to hydration scripts. Browser origin enforcement compares against the actual request host and does not use forwarded host headers or replace rate limiting. HTTPS and HSTS remain at Vercel's edge.
 
 No service was provisioned. Any public trial requires verified provider entitlement and the pending hosting steps in [Security](./SECURITY.md).
+
+### 28. Phase 7A deployment preparation
+
+The repository pins the locally verified Node.js 24 major because Vercel can prefer a newer major when the package range includes one. Both inference routes set `maxDuration` to 75 seconds, leaving room for the 60-second AI transport budget, body read, and request quota lookup. The proposed hosting setup keeps the GitHub source private unless the owner approves public release. NVIDIA authorization, shared quotas, and hosted security checks remain prerequisites to enabling public live inference.
