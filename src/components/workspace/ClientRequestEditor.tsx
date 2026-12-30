@@ -25,17 +25,16 @@ export function ClientRequestEditor({
         aria-invalid={overLimit}
         value={value}
         className={cn(
-          "flex-1 min-h-[240px] rounded-lg border border-input bg-background px-4 py-3 text-sm font-mono ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50",
+          "min-h-28 w-full resize-y rounded-lg border border-input bg-background/60 px-3.5 py-3 text-sm leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/20 sm:min-h-48",
           overLimit && "border-destructive",
         )}
         onChange={(event) => onChange(event.target.value)}
         placeholder="Paste your client request here…"
         spellCheck={false}
       />
-      <div id="request-size" className="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-        <span>
-          Request size {byteCount.toLocaleString()} / {maxBytes.toLocaleString()} bytes
-        </span>
+      <div id="request-size" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>Request size</span>
+        <span className="tabular-nums">{byteCount.toLocaleString()} / {maxBytes.toLocaleString()} bytes</span>
         {overLimit && (
           <span className="text-destructive font-medium">
             Exceeds limit by {(byteCount - maxBytes).toLocaleString()} bytes

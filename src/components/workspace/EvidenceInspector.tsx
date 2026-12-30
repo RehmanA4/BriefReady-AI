@@ -1,123 +1,77 @@
 "use client";
 
-import { Card } from "@/components/ui/card";
-import { CardContent } from "@/components/ui/card";
-import { CardHeader } from "@/components/ui/card";
-import { CardTitle } from "@/components/ui/card";
+import { useEffect, useRef } from "react";
+import { CircleCheck, ScanSearch, TriangleAlert } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { type ClassifiedRequirement } from "@/domains/classification";
 import { matchesSourceQuotation } from "@/domains/offsets";
+import { cn } from "@/lib/utils";
 
 interface EvidenceInspectorProps {
   sourceText: string;
   selectedRequirement: ClassifiedRequirement | null;
 }
 
-function highlightSpan(source: string, start: number, end: number, quotation: string): {
-  before: string;
-  highlighted: string;
-  after: string;
-} | null {
-  const matches = matchesSourceQuotation(source, { start, end }, quotation);
-  if (!matches) return null;
-  const before = source.slice(0, start);
-  const highlighted = source.slice(start, end);
-  const after = source.slice(end);
-  return { before, highlighted, after };
+function highlightSpan(source: string, start: number, end: number, quotation: string) {
+  if (!matchesSourceQuotation(source, { start, end }, quotation)) return null;
+  return { before: source.slice(0, start), highlighted: source.slice(start, end), after: source.slice(end) };
 }
 
 export function EvidenceInspector({ sourceText, selectedRequirement }: EvidenceInspectorProps) {
-  if (!selectedRequirement) {
-    return (
-      <Card className="flex-1">
-        <CardHeader>
-          <CardTitle className="text-lg">Evidence Inspector</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center justify-center h-full text-muted-foreground">
-          <p>Select a requirement to view its source evidence.</p>
-        </CardContent>
-      </Card>
-    );
-  }
+  const sourcePanel = useRef<HTMLPreElement>(null);
+  const highlight = useRef<HTMLElement>(null);
+  const { quotation, start, end, description } = selectedRequirement ?? {};
+  const hasSpan = Boolean(quotation && start != null && end != null);
+  const span = quotation && start != null && end != null ? highlightSpan(sourceText, start, end, quotation) : null;
 
-  const { quotation, start, end, description } = selectedRequirement;
-
-  if (!quotation || start === null || end === null) {
-    return (
-      <Card className="flex-1">
-        <CardHeader>
-          <CardTitle className="text-lg">Evidence Inspector</CardTitle>
-        </CardHeader>
-        <CardContent className="p-4">
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 border border-amber-100">
-            <span className="text-amber-600 shrink-0">⚠</span>
-            <span className="text-sm text-amber-800">
-              No source quotation available for this requirement. It may be a
-              model interpretation without direct source evidence.
-            </span>
-          </div>
-          <div className="mt-4">
-            <span className="text-xs text-muted-foreground block mb-1">Requirement:</span>
-            <p className="text-sm">{description}</p>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const spanResult = highlightSpan(sourceText, start, end, quotation);
-
-  if (!spanResult) {
-    return (
-      <Card className="flex-1">
-        <CardHeader>
-          <CardTitle className="text-lg">Evidence Inspector</CardTitle>
-        </CardHeader>
-        <CardContent className="p-4">
-          <div className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-100">
-            <span className="text-red-600 shrink-0">⚠</span>
-            <span className="text-sm text-red-700">
-              Source quotation could not be verified against the original text
-              at the given offsets. The quotation may not match exactly.
-            </span>
-          </div>
-          <div className="mt-4">
-            <span className="text-xs text-muted-foreground block mb-1">Claimed quotation:</span>
-            <p className="text-sm italic">{quotation}</p>
-          </div>
-          <div className="mt-4">
-            <span className="text-xs text-muted-foreground block mb-1">Requirement:</span>
-            <p className="text-sm">{description}</p>
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
-  const { before, highlighted, after } = spanResult;
+  useEffect(() => {
+    const panel = sourcePanel.current;
+    const mark = highlight.current;
+    if (panel && mark) panel.scrollTop = Math.max(0, mark.offsetTop - panel.clientHeight / 3);
+  }, [selectedRequirement]);
 
   return (
-    <Card className="flex-1">
-      <CardHeader>
-        <CardTitle className="text-lg">Evidence Inspector</CardTitle>
+    <Card>
+      <CardHeader className="flex-row items-center gap-3">
+        <span className="workspace-icon"><ScanSearch aria-hidden="true" size={18} /></span>
+        <div>
+          <CardTitle>Evidence Inspector</CardTitle>
+          <p className="text-xs text-muted-foreground">Original text and exact quotation</p>
+        </div>
       </CardHeader>
-      <CardContent className="p-4">
-        <div className="flex items-start gap-2 p-3 rounded-lg bg-green-50 border border-green-100 mb-4">
-          <span className="text-green-600 shrink-0">✓</span>
-          <span className="text-sm text-green-800">
-            Source quotation verified at UTF-16 offsets [{start}, {end}).
-          </span>
-        </div>
-        <div className="relative">
-          <pre className="whitespace-pre-wrap rounded border border-border bg-muted/50 p-3 font-mono text-sm [overflow-wrap:anywhere]">
-            {before}
-            <mark className="bg-yellow-200 border border-yellow-400/50 px-0.5 rounded">{highlighted}</mark>
-            {after}
-          </pre>
-        </div>
-        <div className="mt-4">
-          <span className="text-xs text-muted-foreground block mb-1">Requirement description:</span>
-          <p className="text-sm">{description}</p>
-        </div>
+      <CardContent className="space-y-3">
+        {!selectedRequirement ? (
+          <p className="workspace-empty">Select a requirement to highlight its quotation in the client request.</p>
+        ) : (
+          <>
+            <div className="space-y-1">
+              <p className="text-xs font-semibold text-muted-foreground">Selected requirement</p>
+              <p className="text-sm font-semibold [overflow-wrap:anywhere]">{description}</p>
+            </div>
+            {span ? (
+              <>
+                <p className="flex items-start gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs leading-relaxed text-emerald-900">
+                  <CircleCheck aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
+                  Source quotation verified at UTF-16 offsets [{start}, {end}).
+                </p>
+                <div className="rounded-lg border border-border bg-background">
+                  <p className="border-b border-border px-3 py-2 text-xs font-semibold text-muted-foreground">Client request</p>
+                  <pre ref={sourcePanel} tabIndex={0} aria-label="Original request with highlighted evidence" className="relative max-h-64 overflow-auto whitespace-pre-wrap rounded-b-lg px-3 py-3 font-mono text-[0.78rem] leading-6 text-foreground [overflow-wrap:anywhere]">
+                    {span.before}<mark ref={highlight} className="rounded-sm bg-indigo-200 text-indigo-950 box-decoration-clone px-0.5">{span.highlighted}</mark>{span.after}
+                  </pre>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className={cn("flex items-start gap-2 rounded-lg border p-3 text-xs leading-relaxed", hasSpan ? "border-rose-200 bg-rose-50 text-rose-900" : "border-amber-200 bg-amber-50 text-amber-900")}>
+                  <TriangleAlert aria-hidden="true" size={15} className="mt-0.5 shrink-0" />
+                  {hasSpan ? "Source quotation could not be verified against the original text at the given offsets." : "No source quotation is available for this requirement. It may be a model interpretation without direct evidence."}
+                </p>
+                {hasSpan && <p className="text-sm italic [overflow-wrap:anywhere]">Claimed quotation “{quotation}”</p>}
+              </>
+            )}
+          </>
+        )}
       </CardContent>
     </Card>
   );

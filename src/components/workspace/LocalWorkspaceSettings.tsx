@@ -1,8 +1,10 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Eraser, HardDrive, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
 import type { useLocalWorkspace } from "@/lib/use-local-workspace";
 
 type Action = "clear" | "delete" | "disable";
@@ -34,36 +36,39 @@ export function LocalWorkspaceSettings({ storage, onClear }: {
   }
 
   return (
-    <Card role="region" aria-label="Local Workspace">
-      <CardHeader>
-        <CardTitle className="text-lg">Local Workspace</CardTitle>
+    <Card id="local-workspace" className="scroll-mt-20" tabIndex={-1} role="region" aria-label="Local Workspace">
+      <CardHeader className="flex-row items-center gap-3">
+        <span className="workspace-icon bg-muted text-muted-foreground"><HardDrive aria-hidden="true" size={17} /></span>
+        <CardTitle>Local Workspace</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-3 px-4 sm:px-6">
-        <label className="flex items-start gap-2 text-sm font-medium">
+      <CardContent className="space-y-3">
+        <label className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border bg-background/70 px-3 py-2 text-sm font-semibold">
+          Save Workspace on This Device
           <input
             type="checkbox"
-            className="mt-0.5 size-4 shrink-0 accent-primary"
+            className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full border border-input bg-slate-300 before:absolute before:top-[2px] before:left-[2px] before:size-3.5 before:rounded-full before:bg-white before:shadow-sm checked:border-primary checked:bg-primary checked:before:translate-x-4 disabled:cursor-not-allowed disabled:opacity-55 motion-safe:transition-colors"
             checked={enabled}
             disabled={disabled || (!enabled && (status.hasRecord || unavailable))}
             aria-describedby={privacyId}
             onChange={() => enabled ? setConfirmation("disable") : void enable()}
           />
-          Save Workspace on This Device
         </label>
-        <p id={privacyId} className="text-sm text-muted-foreground">
-          This browser storage has no application encryption. Anyone using the same browser profile may be able to access the saved workspace.
-          Do not include credentials or sensitive information. When you select Analyze, the request is sent to an external AI provider regardless of this setting.
+        <p id={privacyId} className="text-xs leading-relaxed text-muted-foreground">
+          The app does not encrypt saved data. Others using this browser profile may be able to access it. Keep credentials and sensitive information out. Analyze sends text to the external provider even when saving is off.
         </p>
-        <div role="status" className="space-y-1 text-sm">
-          <p>{managing ? "Updating local storage…" : status.message ?? messages[status.phase]}</p>
+        <div role="status" className="space-y-1 text-xs leading-relaxed">
+          <p className={cn("flex items-center gap-2 font-medium", status.phase === "error" ? "text-rose-800" : "text-muted-foreground")}>
+            <span aria-hidden="true" className={cn("size-1.5 shrink-0 rounded-full", enabled && status.phase === "saved" ? "bg-emerald-600" : status.phase === "error" ? "bg-rose-600" : "bg-slate-400")} />
+            {managing ? "Updating local storage…" : status.message ?? messages[status.phase]}
+          </p>
           {status.savedAt && <p className="text-muted-foreground">Last saved <time dateTime={status.savedAt}>{new Date(status.savedAt).toLocaleString()}</time></p>}
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setConfirmation("clear")}>Clear Workspace</Button>
-          <Button type="button" variant="outline" size="sm" disabled={disabled || !status.hasRecord} onClick={() => setConfirmation("delete")}>Delete Saved Local Data</Button>
+        <div className="flex flex-wrap gap-1 border-t border-border pt-2">
+          <Button type="button" variant="ghost" size="sm" className="text-xs" disabled={disabled} onClick={() => setConfirmation("clear")}><Eraser aria-hidden="true" size={14} /> Clear Workspace</Button>
+          <Button type="button" variant="ghost" size="sm" className="text-xs text-rose-800" disabled={disabled || !status.hasRecord} onClick={() => setConfirmation("delete")}><Trash2 aria-hidden="true" size={14} /> Delete Saved Local Data</Button>
         </div>
         {confirmation && (
-          <div role="group" aria-label="Confirm workspace action" className="space-y-2 rounded-md border border-border p-3 text-sm">
+          <div role="group" aria-label="Confirm workspace action" className="space-y-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm leading-relaxed text-rose-900">
             <p>{confirmation === "clear" && unavailable
               ? "Clear the workspace in this tab? Saved data cannot be accessed while local storage is unavailable."
               : confirmation === "clear"

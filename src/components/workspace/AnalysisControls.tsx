@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@/components/ui/button";
+import { ArrowRight, FileText, LoaderCircle } from "lucide-react";
 
 export interface AnalysisControlsProps {
   onAnalyze: () => void;
@@ -16,26 +17,31 @@ export function AnalysisControls({
   disabled = false,
 }: AnalysisControlsProps) {
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end gap-4">
+    <div className="flex flex-wrap gap-2">
       <Button
+        type="button"
         onClick={onAnalyze}
         disabled={disabled || isAnalyzing}
-        className="w-full sm:w-auto"
+        className="min-h-11 flex-[1_1_auto]"
       >
         {isAnalyzing ? (
           <>
-            Analyzing…
+            <LoaderCircle aria-hidden="true" size={16} className="motion-safe:animate-spin" /> Analyzing…
           </>
         ) : (
-          "Analyze Request"
+          <>Analyze Request <ArrowRight aria-hidden="true" size={16} /></>
         )}
       </Button>
       <Button
+        type="button"
         variant="outline"
+        aria-label="Load Example Request"
         onClick={onLoadExample}
-        className="w-full sm:w-auto"
+        className="min-h-11 flex-[1_1_auto]"
       >
-        Load Example Request
+        <FileText aria-hidden="true" size={16} />
+        <span className="sm:hidden">Load example</span>
+        <span className="hidden sm:inline">Load Example Request</span>
       </Button>
     </div>
   );

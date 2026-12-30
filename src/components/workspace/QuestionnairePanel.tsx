@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Badge } from "@/components/ui/badge";
+import { ArrowUpRight, Copy, MessagesSquare, Quote, TriangleAlert } from "lucide-react";
+import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { priorityOrder, type QuestionnaireResult, type QuestionPriority } from "@/domains/clarification";
@@ -9,6 +10,7 @@ import type { ClassificationResult, ClassifiedRequirement } from "@/domains/clas
 import { matchesSourceQuotation } from "@/domains/offsets";
 
 const priorityLabels = { blocker: "Blocker", high: "High", medium: "Medium", low: "Low" } satisfies Record<QuestionPriority, string>;
+const priorityTones = { blocker: "destructive", high: "warning", medium: "info", low: "secondary" } satisfies Record<QuestionPriority, BadgeProps["variant"]>;
 const priorities = (Object.keys(priorityLabels) as QuestionPriority[]).sort((a, b) => priorityOrder[a] - priorityOrder[b]);
 
 interface QuestionnairePanelProps {
@@ -55,9 +57,15 @@ export function QuestionnairePanel({
   }
 
   return (
-    <Card className="min-w-0" role="region" aria-label="Client Questionnaire">
-      <CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <CardTitle className="text-lg">Client Questionnaire</CardTitle>
+    <Card id="client-questionnaire" className="min-w-0 scroll-mt-20" role="region" aria-label="Client Questionnaire">
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span className="workspace-icon"><MessagesSquare aria-hidden="true" size={18} /></span>
+          <div>
+            <CardTitle>Client Questionnaire</CardTitle>
+            <p className="text-xs text-muted-foreground">Resolve open decisions in priority order.</p>
+          </div>
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -65,46 +73,46 @@ export function QuestionnairePanel({
           disabled={questions.length === 0 || !plainText.trim() || copying}
           onClick={() => void copy(plainText, "Questionnaire")}
         >
-          Copy All Questions
+          <Copy aria-hidden="true" size={15} /> Copy All Questions
         </Button>
       </CardHeader>
 
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3.5">
         {metadata.degradedMode && (
-          <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            <TriangleAlert aria-hidden="true" size={16} className="mt-0.5 shrink-0" />
             Limited analysis: semantic extraction was unavailable. Review the source for additional clarifications.
           </p>
         )}
 
-        <div role="group" aria-label="Filter questions by priority" className="flex flex-wrap gap-2">
-          <Button type="button" size="sm" variant={filter === "all" ? "default" : "outline"} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
+        <div role="group" aria-label="Filter questions by priority" className="flex flex-wrap gap-0.5 rounded-lg border border-border bg-background/80 p-1">
+          <button type="button" className="workspace-filter" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
             All ({questions.length})
-          </Button>
+          </button>
           {priorities.map((priority) => (
-            <Button
+            <button
               key={priority}
               type="button"
-              size="sm"
-              variant={filter === priority ? "default" : "outline"}
+              className="workspace-filter"
               aria-pressed={filter === priority}
               onClick={() => setFilter(priority)}
             >
               {priorityLabels[priority]} ({counts[priority]})
-            </Button>
+            </button>
           ))}
         </div>
 
         <p role="status" className={copyStatus ? "text-sm text-muted-foreground" : "sr-only"}>{copyStatus}</p>
 
         {questions.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-border p-4 text-sm">
+          <div className="workspace-empty">
             <p className="font-medium">No clarification questions were identified.</p>
             <p className="mt-1 text-muted-foreground">Review the requirements and missing decisions before proceeding.</p>
           </div>
         ) : visible.length === 0 ? (
-          <p role="status" className="text-sm text-muted-foreground">No {filter} priority questions.</p>
+          <p role="status" className="workspace-empty">No {filter} priority questions.</p>
         ) : (
-          <ol className="space-y-3" aria-label="Clarification questions">
+          <ol className="grid gap-3 xl:grid-cols-2" aria-label="Clarification questions">
             {visible.map((item) => {
               const ids = [...new Set(item.relatedIds)];
               const linkedRequirements = ids.flatMap((id) => requirementsById.get(id) ?? []);
@@ -114,13 +122,13 @@ export function QuestionnairePanel({
                 matchesSourceQuotation(sourceText, { start, end }, quotation);
 
               return (
-                <li key={item.id} className="space-y-3 rounded-lg border border-border p-4">
+                <li key={item.id} className="min-w-0 space-y-3 rounded-lg border border-border p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant={item.priority === "blocker" ? "destructive" : item.priority === "high" ? "default" : "secondary"}>
+                    <Badge variant={priorityTones[item.priority]}>
                       {priorityLabels[item.priority]}
                     </Badge>
-                    <Button type="button" size="sm" variant="outline" disabled={copying} onClick={() => void copy(item.question, "Question")}>
-                      Copy Question
+                    <Button type="button" size="sm" variant="ghost" className="text-xs" disabled={copying} onClick={() => void copy(item.question, "Question")}>
+                      <Copy aria-hidden="true" size={14} /> Copy Question
                     </Button>
                   </div>
 
@@ -130,15 +138,15 @@ export function QuestionnairePanel({
                   </p>
 
                   {hasQuotation && (
-                    <div className="rounded-md border-l-2 border-primary bg-muted/50 px-3 py-2">
-                      <p className="mb-1 text-xs font-medium text-muted-foreground">Source quotation</p>
+                    <div className="rounded-lg border border-indigo-100 bg-accent/65 px-3 py-2">
+                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-accent-foreground"><Quote aria-hidden="true" size={13} /> Source quotation</p>
                       <blockquote className="whitespace-pre-wrap text-sm [overflow-wrap:anywhere]">{quotation}</blockquote>
                     </div>
                   )}
 
                   {linkedRequirements.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">Linked requirements</p>
+                    <div className="border-t border-border pt-2.5">
+                      <p className="text-xs font-semibold text-muted-foreground">Linked requirements</p>
                       <ul className="mt-1 space-y-1">
                         {linkedRequirements.map((requirement) => (
                           <li key={requirement.id}>
@@ -149,7 +157,7 @@ export function QuestionnairePanel({
                               aria-controls={evidenceInspectorId}
                               onClick={() => onInspectRequirement(requirement)}
                             >
-                              Inspect evidence for {requirement.description}
+                              <ArrowUpRight aria-hidden="true" size={14} /> Inspect evidence for {requirement.description}
                             </Button>
                           </li>
                         ))}
@@ -158,8 +166,8 @@ export function QuestionnairePanel({
                   )}
 
                   {linkedDecisions.length > 0 && (
-                    <div>
-                      <p className="text-xs font-medium text-muted-foreground">Linked missing decisions</p>
+                    <div className="border-t border-border pt-2.5">
+                      <p className="text-xs font-semibold text-muted-foreground">Linked missing decisions</p>
                       <ul className="mt-1 space-y-2 text-sm [overflow-wrap:anywhere]">
                         {linkedDecisions.map((decision) => (
                           <li key={decision.id}>

@@ -1,10 +1,7 @@
 "use client";
 
-import { Card } from "@/components/ui/card";
-import { CardContent } from "@/components/ui/card";
-import { CardHeader } from "@/components/ui/card";
-import { CardTitle } from "@/components/ui/card";
-import { cn } from "@/lib/utils";
+import { ListChecks } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useState } from "react";
 import type { ClassifiedRequirement } from "@/domains/classification";
 import { RequirementCard } from "./RequirementCard";
@@ -42,11 +39,15 @@ export function ClassificationBoard({
 
   return (
     <Card className="min-w-0 flex-1" role="region" aria-label="Classification Board">
-      <CardHeader>
-        <CardTitle className="text-lg">Classification Board</CardTitle>
+      <CardHeader className="flex-row items-center gap-3">
+        <span className="workspace-icon"><ListChecks aria-hidden="true" size={18} /></span>
+        <div>
+          <CardTitle>Classification Board</CardTitle>
+          <p className="text-xs text-muted-foreground">Select a requirement to review its evidence.</p>
+        </div>
       </CardHeader>
-      <CardContent className="p-0">
-        <div className="flex flex-wrap gap-1 p-3 border-b border-border">
+      <CardContent className="space-y-3">
+        <div role="group" aria-label="Filter requirements" className="flex flex-wrap gap-0.5 rounded-lg border border-border bg-background/80 p-1">
           {FILTERS.map((f) => {
             const isActive = filter === f.value;
             return (
@@ -55,25 +56,20 @@ export function ClassificationBoard({
                 type="button"
                 aria-pressed={isActive}
                 onClick={() => setFilter(f.value)}
-                className={cn(
-                  "px-3 py-1.5 text-xs rounded-md transition-colors",
-                  isActive
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-                )}
+                className="workspace-filter"
               >
                 {f.label} ({counts[f.value]})
               </button>
             );
           })}
         </div>
-        <div className="p-3">
+        <div className="xl:max-h-[32rem] xl:overflow-y-auto xl:overscroll-contain xl:px-1 xl:py-1">
           {filtered.length === 0 ? (
-            <p className="text-xs text-muted-foreground text-center py-4">
+            <p className="workspace-empty">
               No {filter} requirements found.
             </p>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {filtered.map((req) => (
                 <RequirementCard
                   key={req.id}

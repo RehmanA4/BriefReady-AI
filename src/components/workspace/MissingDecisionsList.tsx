@@ -1,9 +1,7 @@
 "use client";
 
-import { Card } from "@/components/ui/card";
-import { CardContent } from "@/components/ui/card";
-import { CardHeader } from "@/components/ui/card";
-import { CardTitle } from "@/components/ui/card";
+import { CircleHelp } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { MissingDecisionInput } from "@/domains/classification";
 
 interface MissingDecisionsListProps {
@@ -11,38 +9,25 @@ interface MissingDecisionsListProps {
 }
 
 export function MissingDecisionsList({ missingDecisions }: MissingDecisionsListProps) {
-  if (missingDecisions.length === 0) {
-    return (
-      <Card className="flex-1">
-        <CardHeader>
-          <CardTitle className="text-lg">Missing Decisions</CardTitle>
-        </CardHeader>
-        <CardContent className="flex flex-col items-center justify-center h-full text-muted-foreground">
-          <p>No missing decisions identified.</p>
-        </CardContent>
-      </Card>
-    );
-  }
-
   return (
-    <Card className="flex-1">
-      <CardHeader>
-        <CardTitle className="text-lg">Missing Decisions</CardTitle>
+    <Card>
+      <CardHeader className="flex-row items-center gap-3">
+        <span className="workspace-icon bg-rose-50 text-rose-800"><CircleHelp aria-hidden="true" size={18} /></span>
+        <CardTitle>Missing Decisions</CardTitle>
       </CardHeader>
-      <CardContent className="p-4 space-y-4">
-        {missingDecisions.map((decision, index) => (
-          <div key={decision.id ?? index} className="rounded-lg border border-border bg-background p-3 [overflow-wrap:anywhere]">
-            <div className="flex items-start gap-2">
-              <span className="text-red-600 shrink-0">⚠</span>
-              <div>
-                <p className="text-sm font-medium">{decision.decision}</p>
-                <p className="text-sm text-muted-foreground mt-1">
-                  {decision.whyRequired}
-                </p>
-              </div>
-            </div>
-          </div>
-        ))}
+      <CardContent>
+        {missingDecisions.length === 0 ? (
+          <p className="workspace-empty">No missing decisions identified.</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-background/60">
+            {missingDecisions.map((decision, index) => (
+              <li key={decision.id ?? index} className="p-3 [overflow-wrap:anywhere]">
+                <p className="text-sm font-semibold">{decision.decision}</p>
+                <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{decision.whyRequired}</p>
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );

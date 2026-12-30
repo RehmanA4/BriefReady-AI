@@ -6,6 +6,7 @@ import { CardContent } from "@/components/ui/card";
 import { CardHeader } from "@/components/ui/card";
 import { CardTitle } from "@/components/ui/card";
 import { useState } from "react";
+import { ClipboardCheck, Copy } from "lucide-react";
 import type { Deliverable } from "@/modules/generation/brief";
 
 interface DeliverablesChecklistProps {
@@ -43,43 +44,35 @@ export function DeliverablesChecklist({ deliverables, checkedIds, onCheckedChang
 
   return (
     <Card className="min-w-0" role="region" aria-label="Deliverables Checklist">
-      <CardHeader>
-        <CardTitle className="text-lg">Deliverables Checklist</CardTitle>
+      <CardHeader className="flex-row items-center gap-3">
+        <span className="workspace-icon"><ClipboardCheck aria-hidden="true" size={18} /></span>
+        <div>
+          <CardTitle>Deliverables Checklist</CardTitle>
+          <p className="text-xs text-muted-foreground">Confirmed work for handoff</p>
+        </div>
       </CardHeader>
-      <CardContent className="p-4">
-        <div className="flex items-center justify-between mb-4">
-          <span className="text-xs font-medium text-muted-foreground">
-            {checkedCount} of {deliverables.length} deliverables
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleCopy}
-            disabled={deliverables.length === 0}
-          >
-            Copy Checklist
-          </Button>
+      <CardContent className="space-y-3">
+        <div className="rounded-lg border border-border bg-background/70 px-3 py-2 text-xs font-semibold tabular-nums text-muted-foreground">
+          {checkedCount} of {deliverables.length} deliverables
         </div>
         {deliverables.length === 0 ? (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <p>No confirmed deliverables found.</p>
-          </div>
+          <p className="workspace-empty">No confirmed deliverables found.</p>
         ) : (
           <div className="space-y-2">
             {deliverables.map((req) => (
               <label
                 key={req.id}
-                className="flex items-start gap-2 p-2 rounded-lg border border-border bg-background hover:bg-accent/50 transition-colors"
+                className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-border p-3 hover:bg-accent/50 motion-safe:transition-colors"
               >
                 <input
                   type="checkbox"
                   checked={isChecked(req.id)}
                   onChange={() => toggleItem(req.id)}
-                  className="mt-1 shrink-0"
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
                   aria-label={req.text}
                 />
-                <div className="flex-1">
-                  <p className="text-sm">
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                  <p className="text-sm font-semibold">
                     {isChecked(req.id) ? (
                       <span className="line-through text-muted-foreground">
                         {req.text}
@@ -89,7 +82,7 @@ export function DeliverablesChecklist({ deliverables, checkedIds, onCheckedChang
                     )}
                   </p>
                   {req.quotation && (
-                    <p className="text-xs text-muted-foreground mt-1">
+                    <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                       &quot;{req.quotation}&quot;
                     </p>
                   )}
@@ -98,7 +91,10 @@ export function DeliverablesChecklist({ deliverables, checkedIds, onCheckedChang
             ))}
           </div>
         )}
-        <p role="status" className="text-sm text-muted-foreground">{copyStatus}</p>
+        <Button type="button" variant="outline" size="sm" onClick={handleCopy} disabled={deliverables.length === 0}>
+          <Copy aria-hidden="true" size={15} /> Copy Checklist
+        </Button>
+        <p role="status" className={copyStatus ? "text-xs text-muted-foreground" : "sr-only"}>{copyStatus}</p>
       </CardContent>
     </Card>
   );

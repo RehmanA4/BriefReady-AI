@@ -1,16 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDown, FileText } from "lucide-react";
 import { BriefShell } from "@/components/shell/BriefShell";
 import { ClientRequestEditor } from "@/components/workspace/ClientRequestEditor";
 import { AnalysisControls } from "@/components/workspace/AnalysisControls";
 import { AnalysisWarning } from "@/components/workspace/AnalysisWarning";
 import { AnalysisResults } from "@/components/workspace/AnalysisResults";
+import { AnalysisPlaceholder } from "@/components/workspace/AnalysisPlaceholder";
 import { LocalWorkspaceSettings } from "@/components/workspace/LocalWorkspaceSettings";
-import { Card } from "@/components/ui/card";
-import { CardContent } from "@/components/ui/card";
-import { CardHeader } from "@/components/ui/card";
-import { CardTitle } from "@/components/ui/card";
+import { WorkspaceIntro } from "@/components/workspace/WorkspaceIntro";
+import { Card, CardContent } from "@/components/ui/card";
 import { AnalysisResponseSchema } from "@/domains/classification";
 import { MAX_SOURCE_BYTES } from "@/domains/extraction";
 import { useLocalWorkspace } from "@/lib/use-local-workspace";
@@ -107,71 +107,61 @@ export default function HomePage() {
 
   return (
     <BriefShell>
-      <div className="mx-auto grid max-w-screen-2xl gap-6 p-3 sm:p-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:p-8">
-        {/* Left column: Editor and controls */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Client Request</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 p-4 pt-0 sm:px-6">
-              <AnalysisWarning />
-              <ClientRequestEditor
-                value={sourceText}
-                onChange={handleSourceChange}
-                byteCount={byteCount}
-                maxBytes={MAX_SOURCE_BYTES}
-              />
-            </CardContent>
-          </Card>
-
-          <AnalysisControls
-            onAnalyze={handleAnalyze}
-            onLoadExample={() => handleSourceChange(EXAMPLE_REQUEST)}
-            isAnalyzing={analysis.status === "analyzing"}
-            disabled={!canAnalyze}
-          />
-          <LocalWorkspaceSettings storage={storage} onClear={() => clearAnalysis("")} />
-        </div>
-
-        {/* Right column: Results */}
-        <div className="flex min-w-0 flex-col gap-4">
-          {analysis.status === "success" && snapshot ? (
-            <AnalysisResults
-              key={analysis.revision}
-              snapshot={snapshot}
-              onOutputsChange={(change) => {
-                const revision = analysis.revision;
-                setAnalysis((current) => current.status === "success" && current.revision === revision
-                  ? { ...current, snapshot: { ...current.snapshot, ...change } } : current);
-              }}
-            />
-          ) : (
-            <Card className="flex-1">
-              <CardHeader>
-                <CardTitle className="text-lg">Analysis Results</CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col items-center gap-3 py-6 text-center text-sm text-muted-foreground">
-                {analysis.status === "analyzing" ? (
-                  <p role="status">Analyzing request…</p>
-                ) : analysis.status === "error" ? (
-                  <>
-                    <p role="alert" className="text-red-700">{analysis.error}</p>
-                    <button
-                      onClick={handleAnalyze}
-                      className="mt-4 text-sm text-primary hover:underline"
-                    >
-                      Try again
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <p>Paste a client request and click Analyze.</p>
-                  </>
-                )}
+      <div className="mx-auto max-w-[88rem] px-4 pt-5 pb-12 sm:px-8 sm:pt-9">
+        <WorkspaceIntro />
+        <div id="workspace" tabIndex={-1} className="grid scroll-mt-20 items-start gap-4 rounded-xl lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.8fr)] lg:grid-rows-[auto_1fr] xl:gap-5">
+          <div className="flex min-w-0 flex-col gap-3 lg:col-start-1 lg:row-start-1">
+            <Card role="region" aria-labelledby="request-heading">
+              <header className="flex items-center gap-3 px-4 py-4 sm:px-5">
+                <span className="workspace-icon"><FileText aria-hidden="true" size={18} /></span>
+                <div>
+                  <h2 id="request-heading" className="font-semibold tracking-tight">Client Request</h2>
+                  <p className="text-xs text-muted-foreground">Project notes, emails, or a rough brief</p>
+                </div>
+              </header>
+              <CardContent className="space-y-4">
+                <ClientRequestEditor
+                  value={sourceText}
+                  onChange={handleSourceChange}
+                  byteCount={byteCount}
+                  maxBytes={MAX_SOURCE_BYTES}
+                />
+                <AnalysisControls
+                  onAnalyze={handleAnalyze}
+                  onLoadExample={() => handleSourceChange(EXAMPLE_REQUEST)}
+                  isAnalyzing={analysis.status === "analyzing"}
+                  disabled={!canAnalyze}
+                />
+                <AnalysisWarning />
               </CardContent>
             </Card>
-          )}
+            {snapshot && (
+              <a href="#analysis" className="flex items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-accent px-3 py-2.5 text-sm font-semibold text-accent-foreground lg:hidden">
+                View analysis <ArrowDown aria-hidden="true" size={16} />
+              </a>
+            )}
+          </div>
+
+          <div id="analysis" className="min-w-0 scroll-mt-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            {analysis.status === "success" && snapshot ? (
+              <AnalysisResults
+                key={analysis.revision}
+                snapshot={snapshot}
+                onOutputsChange={(change) => {
+                  const revision = analysis.revision;
+                  setAnalysis((current) => current.status === "success" && current.revision === revision
+                    ? { ...current, snapshot: { ...current.snapshot, ...change } } : current);
+                }}
+              />
+            ) : analysis.status === "error" ? (
+              <AnalysisPlaceholder state="error" message={analysis.error} onRetry={handleAnalyze} />
+            ) : (
+              <AnalysisPlaceholder state={analysis.status === "analyzing" ? "analyzing" : "idle"} />
+            )}
+          </div>
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+            <LocalWorkspaceSettings storage={storage} onClear={() => clearAnalysis("")} />
+          </div>
         </div>
       </div>
     </BriefShell>
