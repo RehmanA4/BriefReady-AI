@@ -61,6 +61,65 @@ function at(quotation: string, src: string = source): { start: number; end: numb
 
 describe("AnalysisService classification", () => {
   const service = new AnalysisService();
+  it.each([
+    {
+      source: "🚀 Build an inventory dashboard for warehouse staff. It should track stock levels and export reorder reports. The client will provide sample data.",
+      candidates: [["deliverable", "Build an inventory dashboard for warehouse staff"], ["functional-feature", "It should track stock levels and export reorder reports"], ["stakeholder-responsibility", "The client will provide sample data"]],
+      expected: ["inventory dashboard for warehouse staff", "track stock levels", "export reorder reports", "The client will provide sample data"],
+    },
+    {
+      source: "Create a ticket triage tool for support teams. It must record incoming requests and send email notifications. We will provide documentation.",
+      candidates: [["deliverable", "Create a ticket triage tool for support teams"], ["functional-feature", "It must record incoming requests and send email notifications"], ["stakeholder-responsibility", "We will provide documentation"]],
+      expected: ["ticket triage tool for support teams", "record incoming requests", "send email notifications", "We will provide documentation"],
+    },
+  ])("confirms anchored scope across unrelated domains", ({ source, candidates, expected }) => {
+    const analysis = service.analyze(result(candidates.map(([category, quotation]) => candidate({
+      id: crypto.randomUUID(), category, quotation, ...at(quotation, source), explicitness: "explicit",
+    }))), source);
+    expect(analysis.requirements.filter(({ classification }) => classification === "confirmed").map(({ quotation }) => quotation)).toEqual(expected);
+    expect(new Set(analysis.requirements.map(({ id }) => id)).size).toBe(expected.length);
+    for (const { quotation, start, end } of analysis.requirements) {
+      expect(source.slice(start!, end!)).toBe(quotation);
+    }
+  });
+
+  it.each([
+    ["Do not send email alerts.", "send email alerts", "negated"],
+    ["Don’t send email alerts.", "send email alerts", "negated"],
+    ["If the client approves, send email alerts.", "send email alerts", "conditional"],
+    ["It should send email alerts only if approved.", "send email alerts", "conditional"],
+    ["It should send email alerts after approval.", "send email alerts", "conditional"],
+    ["It should send email alerts but only if approved.", "send email alerts", "conditional"],
+    ["Should it send email alerts?", "send email alerts", "none"],
+    ["It should send email alerts or SMS notifications.", "send email alerts", "none"],
+    ["It must send email alerts. It must not send email alerts.", "It must send email alerts", "none"],
+    ["Example: It should send email alerts.", "send email alerts", "none"],
+  ] as const)("does not confirm unsupported action scope in %s", (source, quotation, context) => {
+    const analysis = service.analyze(result([candidate({
+      id: crypto.randomUUID(), category: "functional-feature", quotation, ...at(quotation, source), explicitness: "explicit",
+    })]), source);
+    expect(analysis.requirements).toHaveLength(1);
+    expect(analysis.requirements[0]).toMatchObject({ classification: "unclear", context, quotation });
+  });
+
+  it("keeps action wording from settling an overlapping quantity conflict", () => {
+    const request = "It must display five pages. It must display ten pages.";
+    const [fiveId, tenId] = [crypto.randomUUID(), crypto.randomUUID()];
+    const quoted = ["display five pages", "display ten pages"];
+    const analysis = service.analyze(result([
+      ...quoted.map((quotation) => candidate({
+        id: crypto.randomUUID(), category: "functional-feature", quotation, ...at(quotation, request), explicitness: "explicit",
+      })),
+      ...([ [fiveId, tenId, "five pages", 5], [tenId, fiveId, "ten pages", 10] ] as const).map(([id, targetId, quotation, normalizedValue]) => candidate({
+        id, category: "numeric-quantity", quotation, ...at(quotation, request), provenance: "deterministic-only",
+        normalizedValue, operator: "exact", unit: "pages",
+        relationships: [{ targetId, relationship: "value-disagreement", reason: "Conflicting page counts" }],
+      })),
+    ]), request);
+    expect(analysis.metadata.confirmedCount).toBe(0);
+    expect(analysis.requirements.filter(({ conflictStatus }) => conflictStatus === "open").map(({ normalizedValue }) => normalizedValue)).toEqual([5, 10]);
+  });
+
 
   it("classifies explicit source-supported requirements as confirmed", async () => {
     const { start, end } = at("online payments");

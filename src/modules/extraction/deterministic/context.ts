@@ -1,8 +1,8 @@
 import type { ConditionalContext } from "@/domains/deterministic";
 
-const clauseBoundary = /[!?;\r\n]|\.(?!\d)|,\s+(?=(?:the\s+)?(?:maximum|minimum|budget|we\b))|\b(?:but|whereas|however|instead)\b/gi;
-const negation = /\b(?:do not|must not|not required|exclude|without|never|cannot|can't|don't|prohibited|forbidden|no\s+(?!later than)|not\s+(?!only\b|more than\b|less than\b|later than\b))/i;
-const condition = /\b(?:if|unless|depending on|optional|provided that|subject to|in case)\b/i;
+const clauseBoundary = /[!?;\r\n]|\.(?!\d)|,\s+(?=(?:the\s+)?(?:maximum|minimum|budget|we\b))|\b(?:whereas|instead)\b|\b(?:but|however)\b(?!\s+(?:only\s+)?(?:if|unless)\b)/gi;
+const negation = /\b(?:do not|must not|not required|exclude|without|never|cannot|can['’]t|don['’]t|prohibited|forbidden|no\s+(?!later than)|not\s+(?!only\b|more than\b|less than\b|later than\b))/i;
+const condition = /\b(?:if|unless|depending on|optional|provided that|subject to|in case|(?:after|pending)\s+(?:approval|consent|verification|confirmation))\b/i;
 
 /** A bounded clause around the evidence, with contrast and sentence boundaries respected. */
 export function sourceClause(source: string, start: number, end: number): string {

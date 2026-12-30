@@ -269,3 +269,22 @@ The [deployment runbook](./DEPLOYMENT.md) describes the manual private GitHub up
 | `npm run build` | Passed on Node.js 24.21.0 with both inference function caps verified |
 | `npm run test:e2e -- --workers=4` with `PLAYWRIGHT_PRODUCTION=1` | 23 Chromium tests passed |
 | `npm audit` | 0 vulnerabilities reported |
+
+## Round 2 final production verification and classification audit
+
+**Conditional pass.** A signed-out Chromium session opened the public workspace and submitted one synthetic Azure dashboard request. `POST /api/analyze` returned HTTP 200 in 9,421 ms from submission to parsed response. The application's safe metadata reported NVIDIA HTTP 200, model `private/nvidia/nemotron-3.5-super-120b-a12b`, hybrid mode, and no degradation. No credentials or raw provider responses were collected. A successful authenticated inference does not establish authorization for public use of the NVIDIA entitlement.
+
+The deployed app showed 1 confirmed requirement, 10 unclear requirements, 3 missing decisions, and 11 total candidates. The earlier user observation had 4 missing decisions. All 14 populated requirement and questionnaire quotations matched their source at the recorded UTF-16 offsets. Missing decisions had null evidence fields. The budget cap was confirmed, the developer checklist was empty, and the questionnaire asked three questions covering the deadline, usability, and security. The dashboard, suspicious-login detection, email alerts, and client-provided Azure access had exact source support but fell outside the deployed classifier's narrow confirmation rules.
+
+The local correction adds bounded source rules for named deliverables, explicit actions, and client handoffs. It checks exact spans, preserves qualifiers and contradictory values for review, and asks supported implementation questions separately. The route regression replays synthetic quotations representative of the hosted result. It returns 5 confirmed, 6 unclear, 3 missing, and 11 total candidates. The brief and checklist include the dashboard, suspicious-login detection, and email alerts as developer scope. The ₹40,000 cap and client-provided access appear separately. The seven questions include the alert service, detection criteria, hosting, delivery date, usability, security, and acceptance. Warehouse inventory and support ticket regressions exercise the same rules. The rules remain limited to supported phrasing and do not measure general extraction accuracy.
+
+The public workspace and `GET /api/health` returned HTTP 200 without sign-in. HTTP redirected to HTTPS with status 308. Chromium received HSTS, nonce CSP with `strict-dynamic` and frame denial, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, Referrer-Policy, and Permissions-Policy. Analysis returned `Cache-Control: no-store` and no CORS grant. The browser reported no uncaught page errors during the hosted run. Local shared-quota tests use a simulated REST backend and verify cross-route enforcement, provider-attempt accounting, and HTTP 429 with `Retry-After`. The single hosted success showed admission was available. Direct hosted Upstash counters, quota denials, and Vercel WAF enforcement were not verified. Verify those in an isolated, provider-disabled environment using the [deployment runbook](./DEPLOYMENT.md#hosted-verification-checklist). The local classification correction has not been deployed.
+
+| Verification | Observed result |
+|---|---|
+| `npm run lint` | Passed |
+| `npm run typecheck` | Passed |
+| `npm run test -- --maxWorkers=4` | 258 passed across 17 files |
+| `npm run build` | Production build passed |
+| `npm run test:e2e -- --workers=4` with `PLAYWRIGHT_PRODUCTION=1` | 25 Chromium tests passed in 27.3 seconds |
+| `npm audit` | 0 vulnerabilities reported |

@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AnalysisResponseSchema } from "@/domains/classification";
+import { generateBrief } from "@/modules/generation/brief";
 
 vi.mock("server-only", () => ({}));
 
@@ -48,6 +50,69 @@ afterEach(() => {
 });
 
 describe("POST /api/analyze integration", () => {
+  it("confirms the Azure dashboard and its capabilities separately from implementation questions", async () => {
+    const sourceText = "Build a cloud security monitoring dashboard for our Azure infrastructure. It should detect suspicious login attempts and send email alerts. Make it user-friendly and highly secure. Our maximum budget is ₹40,000. Complete it as soon as possible. We will provide Azure access.";
+    const quotedCandidates = [
+      ["deliverable", "Build a cloud security monitoring dashboard for our Azure infrastructure", "Build and host the dashboard in Azure"],
+      ["functional-feature", "It should detect suspicious login attempts", "Detect anomalous events with an unspecified threshold"],
+      ["functional-feature", "and send email alerts", "Send email alerts with a provider still to be chosen"],
+      ["other", "Make it user-friendly", "Make the dashboard easy to use"],
+      ["other", "and highly secure", "Keep the dashboard highly secure"],
+      ["budget", "Our maximum budget is ₹40,000", "Maximum budget ₹40,000"],
+      ["timeline", "Complete it as soon as possible", "Complete ASAP"],
+      ["stakeholder-responsibility", "We will provide Azure access", "The client provides Azure access"],
+    ];
+    const missing = ["Email delivery mechanism for alerts", "Definition of suspicious login attempts", "Dashboard hosting environment"];
+    fetchMock.mockResolvedValueOnce(wrap(JSON.stringify({
+      candidates: quotedCandidates.map(([category, quotation, description]) => ({
+        category, quotation, description, explicitness: category === "functional-feature" ? "ambiguous" : "explicit",
+      })),
+      missingDecisions: missing.map((decision) => ({ decision, whyRequired: "Implementation choice is open.", suggestedQuestion: "Use the model suggestion verbatim?" })),
+    })));
+    const response = await POST(new Request("http://127.0.0.1/api/analyze", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceText }),
+    }));
+    expect(response.status).toBe(200);
+    const result = AnalysisResponseSchema.parse(await response.json());
+    const confirmed = result.requirements.filter(({ classification }) => classification === "confirmed");
+    expect(confirmed.map(({ description }) => description)).toEqual([
+      "cloud security monitoring dashboard for our Azure infrastructure", "detect suspicious login attempts",
+      "send email alerts", "Maximum budget ₹40,000", "We will provide Azure access",
+    ]);
+    expect(result.requirements.filter(({ classification }) => classification === "unclear").map(({ quotation }) => quotation))
+      .toEqual(expect.arrayContaining(["user-friendly", "secure", "Complete it as soon as possible"]));
+    expect(result.metadata).toMatchObject({ confirmedCount: 5, unclearCount: 6, missingCount: 3, totalCandidates: 11 });
+    expect(result.missingDecisions.map(({ decision }) => decision)).toEqual(missing);
+    const brief = generateBrief(result, sourceText);
+    expect(brief.deliverables.map(({ text }) => text)).toEqual([
+      "cloud security monitoring dashboard for our Azure infrastructure", "detect suspicious login attempts", "send email alerts",
+    ]);
+    expect(brief.sections).toEqual(expect.arrayContaining([
+      expect.objectContaining({ heading: "Budget", items: [{ text: "Maximum budget ₹40,000", quotation: "₹40,000" }] }),
+      expect.objectContaining({ heading: "Client Responsibilities", items: [{ text: "We will provide Azure access", quotation: "We will provide Azure access" }] }),
+      expect.objectContaining({ heading: "To be Confirmed", items: expect.arrayContaining(missing.map((text) => ({ text }))) }),
+    ]));
+    expect(result.questionnaire.questions.map(({ question }) => question)).toEqual(expect.arrayContaining([
+      "Which service should deliver the alerts?",
+      "What criteria should the system use to identify suspicious or unusual events?",
+      "Where should this application be hosted?",
+      "What delivery date should replace “as soon as possible”?",
+      "What measurable target or example should define “user-friendly”?",
+      "What measurable target or example should define “secure”?",
+    ]));
+    expect(result.questionnaire.questions).toHaveLength(7);
+    const ids = new Set([...result.requirements, ...result.missingDecisions].map(({ id }) => id));
+    for (const question of result.questionnaire.questions) {
+      expect(question.relatedIds.every((id) => ids.has(id))).toBe(true);
+    }
+    for (const { quotation, start, end } of [...result.requirements, ...result.questionnaire.questions, ...result.missingDecisions]) {
+      if (quotation === null) expect([start, end]).toEqual([null, null]);
+      else expect(sourceText.slice(start!, end!)).toBe(quotation);
+    }
+    expect(result.questionnaire.plainText).not.toContain("Use the model suggestion verbatim?");
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
   it("classifies hybrid extraction results with confirmed and unclear requirements", async () => {
     fetchMock.mockResolvedValueOnce(wrap(validResult));
     const response = await POST(new Request("http://127.0.0.1/api/analyze?mode=hybrid", {

@@ -158,7 +158,7 @@ Both inference routes share origin checks, a 50,000-byte body cap, and a 10-seco
 
 The analysis API at `POST /api/analyze` uses hybrid extraction by default. The semantic mode accepts only semantic candidates as input. Both use the same source checks. A hybrid provider failure returns a labeled deterministic-only response.
 
-- **Confirmed** is limited to source assertions supported by a literal rule or an independently validated budget cap. A narrower literal deliverable can coexist with an unclear vague attribute.
+- **Confirmed** is limited to source assertions supported by a literal rule or an independently validated budget cap. A narrower literal deliverable can coexist with an unclear vague attribute. Bounded obligation statements such as “the system must display” can support separate, exactly anchored actions. Implementation details can remain open while the stated feature is confirmed.
 - **Unclear** covers unverified interpretations, negative or conditional statements, vague wording, and unresolved quantities. Model interpretations are separate from the source-backed description.
 - **Missing** labels separate decision suggestions with null evidence fields. A suggestion still requires review.
 
@@ -166,7 +166,7 @@ Open value disagreements have separate conflict status and related IDs. Evidence
 
 ## Evidence Verification
 
-Every populated quotation and UTF-16 span must match the immutable request exactly. Analysis clears all three evidence fields when anchoring fails. Repeated model quotations require a unique occurrence. A verified quotation establishes traceability. The Phase 3 rules cover a limited set of literal assertions, and human review remains the authority on broader interpretations.
+Every populated quotation and UTF-16 span must match the immutable request exactly. Analysis clears all three evidence fields when anchoring fails. Repeated model quotations require a unique occurrence. A verified quotation establishes traceability. Confirmation additionally requires a supported source assertion without a known disqualifier. The rules cover a limited set of literal assertions, and human review remains the authority on broader interpretations.
 
 ## Clarification Questionnaire
 

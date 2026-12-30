@@ -56,6 +56,8 @@ Codex audited and implemented Phase 6B inference admission, optional shared quot
 
 Codex audited the local Git history for Phase 7A, made the deployment runtime and function limits explicit, and prepared the GitHub, Upstash, and Vercel runbook from official documentation. Verification ran locally without publishing the repository, provisioning services, or calling an AI provider.
 
+Codex performed the final Round 2 classification audit using one synthetic request from Chromium against the hosted application and NVIDIA. Codex updated the source assertion and questionnaire rules, and tested the corrections locally with synthetic provider fixtures. The observed hosted results and the locally corrected results are recorded separately in the implementation status.
+
 ## Reused Components
 
 | Component | Source | Modifications |

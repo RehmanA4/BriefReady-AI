@@ -46,6 +46,33 @@ function verified(source: string, requirement: ClassifiedRequirement): Anchor | 
 
 const noEvidence = { quotation: null, start: null, end: null };
 
+const implementationQuestions = [
+  {
+    topic: "notification delivery",
+    decision: /\b(?:email|notification|alerts?)\b.*\b(?:delivery|service|provider|mechanism)\b|\b(?:delivery|provider|mechanism)\b.*\b(?:email|notifications?|alerts?)\b/i,
+    evidence: /\b(?:send|deliver)\b.*\b(?:alerts?|notifications?)\b/i,
+    answered: /\b(?:via|using|use|through|with)\s+(?:SMTP|SendGrid|mailgun|postmark|Amazon SES|SES)\b/gi,
+    question: "Which service should deliver the alerts?",
+    reason: "The alert feature is in scope and its delivery mechanism needs a decision.",
+  },
+  {
+    topic: "detection criteria",
+    decision: /\b(?:definition|criteria|threshold|rules)\b.*\b(?:suspicious|anomalous|detect|login)\b|\b(?:suspicious|anomalous|detection|login)\b.*\b(?:definition|criteria|threshold|rules)\b/i,
+    evidence: /\bdetect\b.*\b(?:suspicious|anomalous|unusual)\b/i,
+    answered: /\b(?:flag|alert|detect|suspicious)\b[^.!?;\r\n]{0,100}\b\d+\s+(?:failed\s+)?(?:login|sign-in|attempts?)\b/gi,
+    question: "What criteria should the system use to identify suspicious or unusual events?",
+    reason: "Detection is a confirmed feature and its criteria need a decision.",
+  },
+  {
+    topic: "hosting",
+    decision: /\b(?:hosting environment|hosting provider|deployment environment|deployment platform)\b/i,
+    evidence: /\b(?:dashboard|website|app(?:lication)?|portal)\b/i,
+    answered: /\b(?:host(?:ed)?|deploy(?:ed)?|run)\b[^.!?;\r\n]{0,80}\b(?:on|in|using)\s+(?!(?:a |an |the )?(?:cloud|environment|platform|TBD)\b)[a-z\d]/gi,
+    question: "Where should this application be hosted?",
+    reason: "The source requests an application and the hosting environment needs a decision.",
+  },
+];
+
 export class QuestionGenerator {
   generateQuestions(result: Analysis, source: string): QuestionnaireResult {
     const context = questionContext(source);
@@ -133,6 +160,18 @@ export class QuestionGenerator {
       add(topic, { ...plan, question, source: relatedRequirement && ["deadline", "design"].includes(topic) ? "unclear-requirement" : "missing-decision" }, evidence, ids);
     }
 
+    for (const plan of implementationQuestions) {
+      const ids = result.missingDecisions.flatMap(({ id, decision }) => id && plan.decision.test(decision) ? [id] : []);
+      if (ids.length === 0 || anchors(source, plan.answered).some((anchor) => isAsserted(source, anchor))) continue;
+      const linked = indexed.find(({ requirement, evidence }) =>
+        evidence && requirement.classification === "confirmed" &&
+        (plan.topic === "hosting" ? requirement.category === "deliverable" : requirement.category === "functional-feature") &&
+        plan.evidence.test(evidence.quotation));
+      if (!linked?.evidence) continue;
+      add(plan.topic, { category: "technical", priority: "high", question: plan.question, reason: plan.reason, source: "missing-decision" },
+        linked.evidence, [linked.requirement.id, ...ids]);
+    }
+
     for (const { requirement, evidence } of indexed) {
       if (!evidence || requirement.classification !== "unclear" || requirement.conflictStatus === "open") continue;
       const scope = sourceClause(source, evidence.start, evidence.end);
@@ -153,15 +192,16 @@ export class QuestionGenerator {
         }, evidence, [requirement.id]);
       }
       if (sourceContext(source, evidence) !== "none") continue;
-      const vague = anchors(evidence.quotation, /\b(?:fast|scalable|secure|user-friendly|high quality|simple)\b/gi)[0];
-      if (!vague || /\b(?:\d+\s*(?:ms|seconds?|users?)|WCAG|OWASP|ISO\s*\d+)\b/i.test(scope)) continue;
-      const term = vague.quotation.toLowerCase();
-      const quote = { quotation: vague.quotation, start: evidence.start + vague.start, end: evidence.start + vague.end };
-      add(`vague:${term}`, {
-        category: "feature", priority: "medium",
-        question: `What measurable target or example should define “${term}”?`,
-        reason: "The source describes a quality without a measurable target.", source: "unclear-requirement",
-      }, quote, [requirement.id]);
+      if (/\b(?:\d+\s*(?:ms|seconds?|users?)|WCAG|OWASP|ISO\s*\d+)\b/i.test(scope)) continue;
+      for (const vague of anchors(evidence.quotation, /\b(?:fast|scalable|secure|user-friendly|high quality|simple)\b/gi)) {
+        const term = vague.quotation.toLowerCase();
+        const quote = { quotation: vague.quotation, start: evidence.start + vague.start, end: evidence.start + vague.end };
+        add(`vague:${term}`, {
+          category: "feature", priority: "medium",
+          question: `What measurable target or example should define “${term}”?`,
+          reason: "The source describes a quality without a measurable target.", source: "unclear-requirement",
+        }, quote, [requirement.id]);
+      }
     }
 
     const sorted = [...questions.values()].sort((a, b) => priorityOrder[a.priority] - priorityOrder[b.priority]);

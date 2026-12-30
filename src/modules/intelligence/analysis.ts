@@ -9,7 +9,7 @@ import { reconcileCandidates } from "@/modules/extraction/hybrid/reconcile";
 import { extractMonetaryConstraints } from "@/modules/extraction/deterministic/monetary";
 import { sourceClause } from "@/modules/extraction/deterministic/context";
 import { ExtractionService } from "@/modules/extraction/service";
-import { isAsserted, literalFacts, sourceContext, type Anchor } from "./source-facts";
+import { isAsserted, literalFacts, sourceContext, vagueWording, type Anchor } from "./source-facts";
 import { QuestionGenerator } from "./questions";
 
 type AnalysisInput = Pick<HybridExtractionResult, "candidates" | "missingDecisions"> & {
@@ -17,8 +17,6 @@ type AnalysisInput = Pick<HybridExtractionResult, "candidates" | "missingDecisio
     mode: ClassificationResult["metadata"]["sourceMode"];
   };
 };
-
-const vague = /\b(?:modern|simple|user[- ]friendly|fast|scalable|secure|professional|responsive|affordable|amazing|high quality|ASAP|soon|urgently)\b/i;
 
 function verify(source: string, { quotation, start, end, provenance }: HybridCandidate): Anchor | null {
   if (quotation === null || start === null || end === null ||
@@ -68,8 +66,10 @@ export class AnalysisService {
       const [rule] = budget;
       const provenBudget = budget.length === 1 && rule.operator === "maximum" && isAsserted(source, rule) &&
         /\b(?:budget|(?:can|will) spend (?:a )?(?:maximum|max|at most)(?: of)?)\b/i.test(sourceClause(source, rule.start, rule.end));
-      const matched = anchor ? facts.filter((fact) => fact.category === category && contains(anchor, fact)) : [];
-      const [literal] = matched;
+      const matched = anchor && eligible ? facts.filter((fact) =>
+        fact.category === category && contains(anchor, fact) &&
+        (!fact.direct || !disputed.some((peer) => peer.anchor && overlaps(fact, peer.anchor))) &&
+        (explicit || category === "deliverable" || (fact.direct && candidate.explicitness === "ambiguous"))) : [];
       const normalizedValue = budget.length === 1 ? rule.normalizedValue
         : anchor && provenance !== "semantic-only" ? candidate.normalizedValue : null;
       const interpretationParts = [candidate.description === sourceText ? null : candidate.description, candidate.proposedInterpretation]
@@ -89,31 +89,34 @@ export class AnalysisService {
           : conflictStatus === "open" ? "Conflicting source values await review"
           : context === "negated" ? "Negated source statement"
           : context === "conditional" ? "Conditional source statement"
-          : vague.test(sourceText ?? "") ? "Vague wording requires clarification"
+          : vagueWording.test(sourceText ?? "") ? "Vague wording requires clarification"
           : "Source quotation retained for review of its interpretation",
         unverifiedInterpretation,
       };
 
       const budgetAgrees = candidate.normalizedValue === null || candidate.normalizedValue === rule?.normalizedValue;
       const budgetConfirmed = eligible && explicit && provenBudget && budgetAgrees;
-      const literalConfirmed = eligible && matched.length === 1 && (explicit || category === "deliverable");
-      if (!budgetConfirmed && !literalConfirmed) {
+      const confirmed = budgetConfirmed ? [rule] : matched;
+      if (confirmed.length === 0) {
         requirements.push(row);
         continue;
       }
 
-      const fact = budgetConfirmed ? rule : literal;
-      const projected = !budgetConfirmed && fact.quotation !== sourceText && (vague.test(sourceText ?? "") || /\b\w+ pages?\b/i.test(sourceText ?? ""));
+      const projected = !budgetConfirmed && !confirmed.some(({ quotation }) => quotation === sourceText) &&
+        (vagueWording.test(sourceText ?? "") || /\b\w+ pages?\b/i.test(sourceText ?? ""));
       if (projected) requirements.push(row);
-      const key = `${category}:${fact.start}:${fact.end}`;
-      if (confirmedAnchors.has(key)) continue;
-      confirmedAnchors.add(key);
-      requirements.push({
-        ...row, id: projected ? randomUUID() : id, description: budgetConfirmed ? `Maximum budget ${fact.quotation}` : fact.quotation,
-        quotation: fact.quotation, start: fact.start, end: fact.end,
-        classification: "confirmed", evidenceStrength: "strong",
-        reason: budgetConfirmed ? "Explicit budget cap verified by the currency rule" : "Literal assertion verified by a limited source rule",
-      });
+      for (const [index, fact] of confirmed.entries()) {
+        const key = `${category}:${fact.start}:${fact.end}`;
+        if (confirmedAnchors.has(key)) continue;
+        confirmedAnchors.add(key);
+        requirements.push({
+          ...row, id: projected || index > 0 ? randomUUID() : id,
+          description: budgetConfirmed ? `Maximum budget ${fact.quotation}` : fact.quotation,
+          quotation: fact.quotation, start: fact.start, end: fact.end,
+          classification: "confirmed", evidenceStrength: "strong",
+          reason: budgetConfirmed ? "Explicit budget cap verified by the currency rule" : "Literal assertion verified by a limited source rule",
+        });
+      }
     }
 
     // A wide or mistyped candidate can cover a narrower, independently asserted deliverable.
